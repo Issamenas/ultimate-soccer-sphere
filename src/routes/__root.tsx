@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -33,7 +34,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -50,12 +51,18 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
-            onClick={() => { router.invalidate(); reset(); }}
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
             className="bg-primary px-4 py-2 text-xs font-bold uppercase tracking-widest text-primary-foreground"
           >
             Try again
           </button>
-          <a href="/" className="border border-ink/20 px-4 py-2 text-xs font-bold uppercase tracking-widest">
+          <a
+            href="/"
+            className="border border-ink/20 px-4 py-2 text-xs font-bold uppercase tracking-widest"
+          >
             Go home
           </a>
         </div>
@@ -70,17 +77,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Sports Heaven — Football's Digital Home of the 2026 World Cup" },
-      { name: "description", content: "Live World Cup 2026 matches, story timelines, team explorer and football intelligence. Welcome to football's digital heaven." },
+      {
+        name: "description",
+        content:
+          "The 2026 World Cup, kept match by match: results, goal timelines, bracket, squads and a 3D globe.",
+      },
       { property: "og:title", content: "Sports Heaven" },
-      { property: "og:description", content: "Football's Digital Heaven — the home of the 2026 World Cup." },
+      {
+        property: "og:description",
+        content: "Football's Digital Heaven — the home of the 2026 World Cup.",
+      },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:card", content: "summary" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,

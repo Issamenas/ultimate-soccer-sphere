@@ -1,73 +1,91 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { Flag } from "@/components/flag";
+import { MatchCard } from "@/components/match-card";
+import { SectionHeader } from "@/components/section-header";
 import {
-  getWorldCupMatches,
-  getWorldCupScorers,
-  getWorldCupTeams,
-  type MatchSummary,
-} from "@/lib/football.functions";
-
-const matchesQO = queryOptions({
-  queryKey: ["wc", "matches"],
-  queryFn: () => getWorldCupMatches(),
-  staleTime: 60_000,
-});
-const scorersQO = queryOptions({
-  queryKey: ["wc", "scorers"],
-  queryFn: () => getWorldCupScorers(),
-  staleTime: 5 * 60_000,
-});
-const teamsQO = queryOptions({
-  queryKey: ["wc", "teams"],
-  queryFn: () => getWorldCupTeams(),
-  staleTime: 10 * 60_000,
-});
+  awards,
+  bracket,
+  champion,
+  finalMatch,
+  finalScore,
+  finish,
+  formatNumber,
+  matches,
+  scorers,
+  stageName,
+  team,
+  teamsByName,
+  thirdPlaceMatch,
+  totals,
+  venue,
+  type Match,
+} from "@/lib/worldcup";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Sports Heaven — Welcome to Football's Digital Heaven" },
-      { name: "description", content: "Live matches, story timelines and the World Cup 2026 explorer." },
+      {
+        name: "description",
+        content:
+          "The 2026 World Cup, kept match by match: 104 results, 308 goals, 48 squads, the full bracket and a 3D globe to explore them.",
+      },
     ],
   }),
-  loader: ({ context }) => {
-    context.queryClient.ensureQueryData(matchesQO);
-    context.queryClient.prefetchQuery(scorersQO);
-    context.queryClient.prefetchQuery(teamsQO);
-  },
   component: Home,
-  errorComponent: ({ error }) => (
-    <div className="mx-auto max-w-2xl p-12 text-center">
-      <div className="eyebrow text-cup-red">Error</div>
-      <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
-    </div>
-  ),
 });
 
-function Home() {
-  const { data } = useSuspenseQuery(matchesQO);
-  const matches = data.matches;
-  const live = matches.filter((m) => m.status === "IN_PLAY" || m.status === "PAUSED");
-  const upcoming = matches
-    .filter((m) => m.status === "SCHEDULED" || m.status === "TIMED")
-    .slice(0, 6);
-  const finished = matches.filter((m) => m.status === "FINISHED").slice(-4).reverse();
+const roundGames = (stage: Match["stage"]) => bracket.find((r) => r.stage === stage)!.games;
+const lastEight = [finalMatch, thirdPlaceMatch, ...roundGames("SF"), ...roundGames("QF")];
+const knockouts = matches.filter((m) => m.stage !== "GROUP").reverse();
+const shootOuts = matches.filter((m) => m.pens);
 
+const viewAll = "eyebrow shrink-0 text-primary hover:text-cup-red";
+
+function Home() {
   return (
     <div>
-      <Hero liveCount={live.length} totalCount={matches.length} source={data.source} />
-      <Marquee matches={matches.slice(0, 14)} />
-      {live.length > 0 && <LiveSection matches={live} />}
-      <UpcomingSection matches={upcoming} />
+      <Hero />
+      <Marquee />
+      <section className="mx-auto max-w-[1400px] px-6 py-16">
+        <SectionHeader
+          eyebrow="The end of the road"
+          title="The last eight."
+          kicker="Final first, then back to the quarter-finals. Open a match to replay it goal by goal."
+          action={
+            <Link to="/matches" className={viewAll}>
+              View all →
+            </Link>
+          }
+        />
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {lastEight.map((m) => (
+            <MatchCard key={m.id} m={m} />
+          ))}
+        </div>
+      </section>
       <CountriesSection />
       <ScorersSection />
-      <ResultsSection matches={finished} />
+      <AwardsSection />
+      <section className="mx-auto max-w-[1400px] px-6 py-16">
+        <SectionHeader
+          eyebrow="Eleven metres"
+          title="Down to penalties."
+          kicker="Four ties were still level after 120 minutes."
+        />
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {shootOuts.map((m) => (
+            <MatchCard key={m.id} m={m} />
+          ))}
+        </div>
+      </section>
       <CTASection />
     </div>
   );
 }
 
-function Hero({ liveCount, totalCount, source }: { liveCount: number; totalCount: number; source: string }) {
+function Hero() {
+  const [home, away] = finalScore(finalMatch);
   return (
     <section className="relative overflow-hidden border-b border-ink/10">
       <div className="absolute inset-0 -z-10">
@@ -77,36 +95,66 @@ function Hero({ liveCount, totalCount, source }: { liveCount: number; totalCount
       <div className="mx-auto grid max-w-[1400px] gap-10 px-6 pt-16 pb-24 lg:grid-cols-[1.4fr_1fr] lg:items-end lg:pt-24 lg:pb-32">
         <div>
           <div className="flex items-center gap-3">
-            <span className="eyebrow text-cup-red">#FIFAWORLDCUP · 2026</span>
-            <span className="h-px w-12 bg-ink/30" />
-            <span className="eyebrow text-ink/50">USA · CAN · MEX</span>
+            <span className="eyebrow whitespace-nowrap text-cup-red">World Cup · 2026</span>
+            <span className="hidden h-px w-12 bg-ink/30 sm:block" />
+            <span className="eyebrow whitespace-nowrap text-ink/60">USA · CAN · MEX</span>
           </div>
           <h1 className="mt-8 display-xxl text-primary">
-            Welcome to<br />Football's<br />
+            Welcome to
+            <br />
+            Football's
+            <br />
             <span className="text-cup-red">Digital Heaven.</span>
           </h1>
           <p className="mt-8 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Live matches, Netflix-style match stories and a 3D world explorer for the
-            greatest tournament on earth. Built for fans who refuse to miss a second.
+            The whistle has gone, the matches stay. Replay any of the 104 games goal by goal, follow
+            a team through the bracket, or spin the globe and open its squad.
           </p>
           <div className="mt-10 flex flex-wrap gap-3">
-            <Link to="/matches" className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-widest text-primary-foreground transition-transform hover:scale-[1.02]">
+            <Link
+              to="/matches"
+              className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-widest text-primary-foreground transition-transform hover:scale-[1.02]"
+            >
               Explore Matches →
             </Link>
-            <Link to="/explorer" className="border-2 border-primary px-6 py-4 text-xs font-bold uppercase tracking-widest text-primary transition-colors hover:bg-primary hover:text-primary-foreground">
+            <Link
+              to="/explorer"
+              className="border-2 border-primary px-6 py-4 text-xs font-bold uppercase tracking-widest text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+            >
               World Explorer
             </Link>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-px bg-ink/15 text-primary">
-          <Stat label="Live now" value={String(liveCount)} accent="cup-red" />
-          <Stat label="Tracked matches" value={String(totalCount)} />
+          <Stat label="Goals scored" value={String(totals.goals)} accent="cup-red" />
+          <Stat label="Matches played" value={String(totals.matches)} />
           <Stat label="Host nations" value="3" />
           <Stat label="Teams in 2026" value="48" accent="cup-gold" />
+          <Link
+            to="/matches/$matchId"
+            params={{ matchId: finalMatch.id }}
+            className="group col-span-2 bg-background p-6"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="eyebrow text-ink/60">Champions</div>
+              <span className="eyebrow text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                Replay →
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-4">
+              <Flag code={champion.code} className="w-12" />
+              <span className="display-lg text-primary">{champion.name}</span>
+            </div>
+            <div className="mt-3 font-mono text-xs text-muted-foreground">
+              {team(finalMatch.home).name} {home}–{away} {team(finalMatch.away).name} after extra
+              time · {venue(finalMatch.venue).name}
+            </div>
+          </Link>
           <div className="col-span-2 bg-background p-6">
-            <div className="eyebrow text-ink/50">Data feed</div>
+            <div className="eyebrow text-ink/60">Through the turnstiles</div>
             <div className="mt-2 font-mono text-xs text-muted-foreground">
-              football-data.org · {source.toUpperCase()}
+              {formatNumber(totals.attendance)} spectators,{" "}
+              {formatNumber(Math.round(totals.attendance / totals.matches))} per match
             </div>
           </div>
         </div>
@@ -115,10 +163,20 @@ function Hero({ liveCount, totalCount, source }: { liveCount: number; totalCount
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: "cup-red" | "cup-gold" }) {
+function Stat({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string;
+  accent?: "cup-red" | "cup-gold";
+}) {
   return (
     <div className="bg-background p-6">
-      <div className={`eyebrow ${accent === "cup-red" ? "text-cup-red live-dot" : accent === "cup-gold" ? "text-cup-gold" : "text-ink/50"}`}>
+      <div
+        className={`eyebrow ${accent === "cup-red" ? "text-cup-red" : accent === "cup-gold" ? "text-cup-gold" : "text-ink/60"}`}
+      >
         {label}
       </div>
       <div className="mt-2 display-lg text-primary">{value}</div>
@@ -126,20 +184,30 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   );
 }
 
-function Marquee({ matches }: { matches: MatchSummary[] }) {
-  if (matches.length === 0) return null;
-  const items = [...matches, ...matches];
+function Marquee() {
   return (
     <div className="overflow-hidden border-y border-ink/10 bg-primary py-4 text-primary-foreground">
-      <div className="flex w-max gap-12 marquee whitespace-nowrap">
-        {items.map((m, i) => (
-          <div key={`${m.id}-${i}`} className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest">
-            <span className="text-cup-gold">★</span>
-            <span>{m.homeTeam.tla ?? m.homeTeam.name}</span>
-            <span className="opacity-50">vs</span>
-            <span>{m.awayTeam.tla ?? m.awayTeam.name}</span>
-            <span className="opacity-50">·</span>
-            <span className="opacity-70">{new Date(m.utcDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+      <div className="flex w-max marquee whitespace-nowrap">
+        {[0, 1].map((copy) => (
+          <div key={copy} aria-hidden={copy === 1} className="flex gap-12 pr-12">
+            {knockouts.map((m) => {
+              const [home, away] = finalScore(m);
+              return (
+                <div
+                  key={m.id}
+                  className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest"
+                >
+                  <span className="text-cup-gold">★</span>
+                  <span>{m.home}</span>
+                  <span className="text-cup-gold">
+                    {home}–{away}
+                  </span>
+                  <span>{m.away}</span>
+                  <span className="opacity-50">·</span>
+                  <span className="opacity-70">{stageName(m.stage)}</span>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>
@@ -147,186 +215,99 @@ function Marquee({ matches }: { matches: MatchSummary[] }) {
   );
 }
 
-function MatchCard({ m, variant = "default" }: { m: MatchSummary; variant?: "default" | "live" | "result" }) {
-  const date = new Date(m.utcDate);
-  return (
-    <Link
-      to="/matches/$matchId"
-      params={{ matchId: String(m.id) }}
-      className="group block border border-ink/10 bg-card p-6 transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-[6px_6px_0_0_rgb(0_0_0)]"
-    >
-      <div className="flex items-center justify-between">
-        <div className="eyebrow text-ink/50">
-          {m.competition.name}{m.stage ? ` · ${m.stage.replaceAll("_", " ")}` : ""}
-        </div>
-        {variant === "live" ? (
-          <span className="eyebrow live-dot text-cup-red">Live {m.minute ? `${m.minute}'` : ""}</span>
-        ) : variant === "result" ? (
-          <span className="eyebrow text-ink/50">FT</span>
-        ) : (
-          <span className="eyebrow text-ink/50">
-            {date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-          </span>
-        )}
-      </div>
-      <div className="mt-5 space-y-3">
-        <Side team={m.homeTeam} score={m.score.fullTime.home} live={variant === "live"} />
-        <Side team={m.awayTeam} score={m.score.fullTime.away} live={variant === "live"} />
-      </div>
-      <div className="mt-5 flex items-center justify-between border-t border-ink/10 pt-3">
-        <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-          {variant === "default"
-            ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-            : m.group ?? m.stage?.replaceAll("_", " ") ?? "Match"}
-        </span>
-        <span className="eyebrow text-primary opacity-0 transition-opacity group-hover:opacity-100">
-          Open story →
-        </span>
-      </div>
-    </Link>
-  );
-}
-
-function Side({ team, score, live }: { team: MatchSummary["homeTeam"]; score: number | null; live: boolean }) {
-  return (
-    <div className="flex items-center justify-between">
-      <div className="flex min-w-0 items-center gap-3">
-        {team.crest ? (
-          <img src={team.crest} alt="" className="h-7 w-7 shrink-0 object-contain" loading="lazy" />
-        ) : (
-          <div className="h-7 w-7 shrink-0 bg-muted" />
-        )}
-        <span className="truncate font-display text-xl uppercase tracking-tight text-primary">
-          {team.name}
-        </span>
-      </div>
-      <span className={`font-display text-3xl ${live ? "text-cup-red" : "text-primary"}`}>
-        {score ?? "—"}
-      </span>
-    </div>
-  );
-}
-
-function SectionHeader({ eyebrow, title, kicker, to }: { eyebrow: string; title: string; kicker?: string; to?: string }) {
-  return (
-    <div className="mb-8 flex items-end justify-between gap-6">
-      <div>
-        <div className="eyebrow text-cup-red">{eyebrow}</div>
-        <h2 className="mt-3 display-xl text-primary">{title}</h2>
-        {kicker && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{kicker}</p>}
-      </div>
-      {to && (
-        <Link to={to} className="eyebrow shrink-0 text-primary hover:text-cup-red">
-          View all →
-        </Link>
-      )}
-    </div>
-  );
-}
-
-function LiveSection({ matches }: { matches: MatchSummary[] }) {
-  return (
-    <section className="mx-auto max-w-[1400px] px-6 py-16">
-      <SectionHeader eyebrow="Now playing" title="Live on the pitch." to="/matches" />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {matches.map((m) => <MatchCard key={m.id} m={m} variant="live" />)}
-      </div>
-    </section>
-  );
-}
-
-function UpcomingSection({ matches }: { matches: MatchSummary[] }) {
-  return (
-    <section className="mx-auto max-w-[1400px] px-6 py-16">
-      <SectionHeader
-        eyebrow="The schedule"
-        title="What's next."
-        kicker="Every World Cup fixture in one place — sorted, scored, and ready for kick-off."
-        to="/matches"
-      />
-      {matches.length === 0 ? (
-        <EmptyState text="No upcoming fixtures available from the data feed right now." />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {matches.map((m) => <MatchCard key={m.id} m={m} />)}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function ResultsSection({ matches }: { matches: MatchSummary[] }) {
-  if (matches.length === 0) return null;
-  return (
-    <section className="mx-auto max-w-[1400px] px-6 py-16">
-      <SectionHeader eyebrow="Just finished" title="Latest results." to="/matches" />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {matches.map((m) => <MatchCard key={m.id} m={m} variant="result" />)}
-      </div>
-    </section>
-  );
-}
-
-function ScorersSection() {
-  const { data: scorers = [] } = useSuspenseQuery(scorersQO);
-  return (
-    <section className="mx-auto max-w-[1400px] px-6 py-16">
-      <SectionHeader eyebrow="Golden boot race" title="Top scorers." />
-      {scorers.length === 0 ? (
-        <EmptyState text="Scorers will populate once World Cup matches are played." />
-      ) : (
-        <ol className="divide-y divide-ink/10 border-y border-ink/15">
-          {scorers.slice(0, 10).map((s, i) => (
-            <li key={s.player.id} className="grid grid-cols-[3rem_2fr_1.2fr_4rem] items-center gap-4 py-4">
-              <span className="font-display text-2xl text-ink/30">{String(i + 1).padStart(2, "0")}</span>
-              <div className="min-w-0">
-                <div className="truncate font-display text-xl uppercase tracking-tight text-primary">{s.player.name}</div>
-                <div className="eyebrow text-ink/50">{s.player.nationality}</div>
-              </div>
-              <div className="flex min-w-0 items-center gap-2">
-                {s.team.crest && <img src={s.team.crest} alt="" className="h-5 w-5 object-contain" loading="lazy" />}
-                <span className="truncate text-sm">{s.team.name}</span>
-              </div>
-              <div className="text-right">
-                <span className="font-display text-3xl text-cup-red">{s.goals}</span>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
 function CountriesSection() {
-  const { data: teams = [] } = useSuspenseQuery(teamsQO);
   return (
     <section className="border-y border-ink/10 bg-secondary py-16">
       <div className="mx-auto max-w-[1400px] px-6">
         <SectionHeader
           eyebrow="The nations"
           title="48 nations. 1 trophy."
-          kicker="Spin the globe and dive into every squad in the tournament."
-          to="/explorer"
+          kicker="Pick a flag to see the squad, the results and every stadium the team played in."
+          action={
+            <Link to="/explorer" className={viewAll}>
+              View all →
+            </Link>
+          }
         />
-        {teams.length === 0 ? (
-          <EmptyState text="Squads will appear here once the WC roster opens on the data feed." />
-        ) : (
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
-            {teams.slice(0, 24).map((t) => (
-              <div key={t.id} className="flex flex-col items-center gap-2 border border-ink/10 bg-background p-4">
-                {t.crest ? (
-                  <img src={t.crest} alt={t.name} className="h-12 w-12 object-contain" loading="lazy" />
-                ) : (
-                  <div className="h-12 w-12 bg-muted" />
-                )}
-                <span className="text-center font-display text-sm uppercase tracking-tight text-primary">
-                  {t.tla || t.name}
-                </span>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+          {teamsByName.map((t) => (
+            <Link
+              key={t.code}
+              to="/explorer"
+              search={{ team: t.code }}
+              title={`${t.name}: ${finish(t.code)}`}
+              className="flex flex-col items-center gap-3 border border-ink/10 bg-background p-4 transition-all hover:-translate-y-0.5 hover:border-primary"
+            >
+              <Flag code={t.code} className="w-12" label />
+              <span className="text-center font-display text-sm uppercase tracking-tight text-primary">
+                {t.code}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ScorersSection() {
+  return (
+    <section className="mx-auto max-w-[1400px] px-6 py-16">
+      <SectionHeader
+        eyebrow="Golden boot"
+        title="Top scorers."
+        kicker="Own goals and shoot-out penalties do not count."
+      />
+      <ol className="divide-y divide-ink/10 border-y border-ink/15">
+        {scorers.slice(0, 10).map((s) => (
+          <li key={s.team + s.player}>
+            <Link
+              to="/explorer"
+              search={{ team: s.team }}
+              className="grid grid-cols-[2.5rem_minmax(0,1fr)_3rem] items-center gap-4 py-4 transition-colors hover:bg-secondary sm:grid-cols-[3rem_minmax(0,2fr)_minmax(0,1.2fr)_4rem]"
+            >
+              <span className="font-display text-2xl text-ink/30">
+                {String(scorers.findIndex((x) => x.goals === s.goals) + 1).padStart(2, "0")}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate font-display text-xl uppercase tracking-tight text-primary">
+                  {s.player}
+                </div>
+                <div className="eyebrow text-ink/60">
+                  {s.penalties ? `${s.penalties} from the spot` : "No penalties"}
+                </div>
               </div>
-            ))}
+              <div className="hidden min-w-0 items-center gap-3 sm:flex">
+                <Flag code={s.team} className="w-7" />
+                <span className="truncate text-sm">{team(s.team).name}</span>
+              </div>
+              <div className="text-right">
+                <span className="font-display text-3xl text-cup-red">{s.goals}</span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function AwardsSection() {
+  return (
+    <section className="mx-auto max-w-[1400px] px-6 pb-16">
+      <div className="grid gap-px border border-ink/15 bg-ink/15 sm:grid-cols-2 lg:grid-cols-4">
+        {awards.slice(0, 4).map((a) => (
+          <div key={a.award} className="bg-background p-6">
+            <div className="eyebrow text-cup-gold">{a.award}</div>
+            <div className="mt-3 font-display text-2xl uppercase tracking-tight text-primary">
+              {a.player}
+            </div>
+            <div className="mt-3 flex items-center gap-3 text-sm text-muted-foreground">
+              <Flag code={a.team} className="w-6" />
+              {a.note}
+            </div>
           </div>
-        )}
+        ))}
       </div>
     </section>
   );
@@ -337,33 +318,42 @@ function CTASection() {
     <section className="mx-auto max-w-[1400px] px-6 py-24">
       <div className="grid gap-px bg-ink/15 md:grid-cols-3">
         <div className="bg-background p-10">
-          <div className="eyebrow text-cup-red">Real-time</div>
+          <div className="eyebrow text-cup-red">Replay</div>
           <h3 className="mt-3 display-lg text-primary">Match Center</h3>
-          <p className="mt-3 text-sm text-muted-foreground">Live scores, timelines and the story of every match as it unfolds.</p>
-          <Link to="/matches" className="eyebrow mt-6 inline-block text-primary hover:text-cup-red">Open Center →</Link>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Filter the 104 matches by round or team, then drag the clock to watch the score change.
+          </p>
+          <Link to="/matches" className="eyebrow mt-6 inline-block text-primary hover:text-cup-red">
+            Open Center →
+          </Link>
         </div>
         <div className="bg-background p-10">
           <div className="eyebrow text-cup-gold">3D</div>
           <h3 className="mt-3 display-lg text-primary">World Explorer</h3>
-          <p className="mt-3 text-sm text-muted-foreground">Spin the globe. Pick a country. See every squad in seconds.</p>
-          <Link to="/explorer" className="eyebrow mt-6 inline-block text-primary hover:text-cup-red">Spin globe →</Link>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Spin the globe. Pick a country. See its squad and its route between stadiums.
+          </p>
+          <Link
+            to="/explorer"
+            className="eyebrow mt-6 inline-block text-primary hover:text-cup-red"
+          >
+            Spin globe →
+          </Link>
         </div>
         <div className="bg-primary p-10 text-primary-foreground">
-          <div className="eyebrow text-cup-gold">Coming soon</div>
-          <h3 className="mt-3 display-lg">AI Commentator</h3>
-          <p className="mt-3 text-sm text-primary-foreground/70">A GPT-powered analyst breaking down every tactic, momentum swing and key moment.</p>
-          <span className="eyebrow mt-6 inline-block text-cup-gold">In training →</span>
+          <div className="eyebrow text-cup-gold">Groups to final</div>
+          <h3 className="mt-3 display-lg">The Bracket</h3>
+          <p className="mt-3 text-sm text-primary-foreground/70">
+            Twelve tables, 31 knockout ties and the road each team took through them.
+          </p>
+          <Link
+            to="/bracket"
+            className="eyebrow mt-6 inline-block text-cup-gold hover:text-primary-foreground"
+          >
+            Follow a team →
+          </Link>
         </div>
       </div>
     </section>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="border border-dashed border-ink/20 bg-secondary p-10 text-center">
-      <div className="eyebrow text-ink/50">Quiet on the wire</div>
-      <p className="mt-3 text-sm text-muted-foreground">{text}</p>
-    </div>
   );
 }

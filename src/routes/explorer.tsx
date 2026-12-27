@@ -1,99 +1,166 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { getWorldCupTeams } from "@/lib/football.functions";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Flag } from "@/components/flag";
+import WorldGlobe, { type Layer } from "@/components/world-globe";
+import {
+  finalScore,
+  finish,
+  formatDay,
+  formatNumber,
+  isTeam,
+  loadSquads,
+  matches,
+  matchesOf,
+  scorers,
+  stageName,
+  tables,
+  team,
+  teamsByName,
+  venue,
+  venues,
+  winner,
+  type Match,
+  type Player,
+} from "@/lib/worldcup";
 
-const teamsQO = queryOptions({
-  queryKey: ["wc", "teams"],
-  queryFn: () => getWorldCupTeams(),
-  staleTime: 10 * 60_000,
-});
+type Search = { team?: string; stadium?: string };
 
 export const Route = createFileRoute("/explorer")({
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    team: isTeam(search.team) ? search.team : undefined,
+    stadium: venues.some((v) => v.id === search.stadium) ? (search.stadium as string) : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "World Explorer — Sports Heaven" },
-      { name: "description", content: "Spin the 3D globe and explore every nation in the 2026 FIFA World Cup." },
+      {
+        name: "description",
+        content:
+          "A 3D globe with the 48 teams and 16 stadiums of the 2026 World Cup: squads, results, scorers and the route each team travelled.",
+      },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(teamsQO),
   component: ExplorerPage,
-  errorComponent: ({ error }) => (
-    <div className="mx-auto max-w-2xl p-12 text-center">
-      <div className="eyebrow text-cup-red">Error</div>
-      <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
-    </div>
-  ),
 });
 
 function ExplorerPage() {
-  const { data: teams } = useSuspenseQuery(teamsQO);
-  const [selected, setSelected] = useState<string | null>(null);
-  const selectedTeam = useMemo(
-    () => teams.find((t) => t.area.code === selected) ?? teams[0] ?? null,
-    [teams, selected]
-  );
+  const { team: code, stadium } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [layer, setLayer] = useState<Layer>(stadium ? "stadiums" : "nations");
+
+  const go = (search: Search) => navigate({ search, replace: true, resetScroll: false });
+  const select = (id: string) => go(layer === "nations" ? { team: id } : { stadium: id });
+  const show = (next: Layer) => {
+    setLayer(next);
+    go({});
+  };
 
   return (
     <div>
       <header className="border-b border-ink/10">
         <div className="mx-auto max-w-[1400px] px-6 py-16">
           <div className="eyebrow text-cup-red">The Globe</div>
-          <h1 className="mt-4 display-xl text-primary">48 nations.<br />One planet.</h1>
+          <h1 className="mt-4 display-xl text-primary">
+            48 nations.
+            <br />
+            One planet.
+          </h1>
           <p className="mt-4 max-w-2xl text-sm text-muted-foreground">
-            Spin the globe, drop on a country and meet the team chasing football's greatest prize.
+            Spin the globe and drop on a country: the arcs trace its trip from home to every stadium
+            it played in. Switch to stadiums to see what each one hosted.
           </p>
+          <div className="mt-8 flex flex-wrap gap-2">
+            {(["nations", "stadiums"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={layer === l}
+                onClick={() => show(l)}
+                className={`px-4 py-2 text-xs font-bold uppercase tracking-widest transition ${
+                  layer === l
+                    ? "bg-primary text-primary-foreground"
+                    : "border border-ink/20 text-primary hover:border-primary"
+                }`}
+              >
+                {l === "nations" ? "48 Nations" : "16 Stadiums"}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1400px] gap-8 px-6 py-12 lg:grid-cols-[1.4fr_1fr]">
-        <div className="aspect-square w-full overflow-hidden border border-ink/10 bg-primary lg:aspect-auto lg:h-[640px]">
-          <Globe
-            teams={teams}
-            onSelect={(code) => setSelected(code)}
-            selected={selected}
-          />
+      <div className="mx-auto grid max-w-[1400px] gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="aspect-square w-full overflow-hidden border border-ink/10 bg-primary lg:sticky lg:top-24 lg:aspect-auto lg:h-[640px] lg:max-h-[calc(100vh-7rem)]">
+          <WorldGlobe layer={layer} teamCode={code} venueId={stadium} onSelect={select} />
         </div>
 
         <aside className="space-y-6">
-          {selectedTeam ? (
-            <div className="border border-ink/10 bg-card p-6">
-              <div className="eyebrow text-cup-red">Selected nation</div>
-              <div className="mt-4 flex items-center gap-4">
-                {selectedTeam.crest && (
-                  <img src={selectedTeam.crest} alt="" className="h-16 w-16 object-contain" />
-                )}
-                <div>
-                  <h2 className="display-lg text-primary">{selectedTeam.name}</h2>
-                  <div className="eyebrow text-ink/50">{selectedTeam.area.name} · {selectedTeam.tla}</div>
-                </div>
-              </div>
-            </div>
+          {layer === "stadiums" ? (
+            stadium ? (
+              <StadiumCard id={stadium} />
+            ) : (
+              <Prompt
+                title="No stadium selected"
+                text="Pick a point on the globe or a name below."
+              />
+            )
+          ) : code ? (
+            <NationCard key={code} code={code} />
           ) : (
-            <div className="border border-dashed border-ink/20 bg-secondary p-8 text-center">
-              <div className="eyebrow text-ink/50">No teams loaded</div>
-              <p className="mt-3 text-sm text-muted-foreground">The data feed has no World Cup squads yet.</p>
-            </div>
+            <Prompt title="No nation selected" text="Pick a point on the globe or a flag below." />
           )}
 
           <div className="border border-ink/10 bg-card p-6">
-            <div className="eyebrow text-ink/50">All nations</div>
-            <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {teams.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setSelected(t.area.code)}
-                  className={`flex flex-col items-center gap-1 border p-2 text-center transition ${
-                    selected === t.area.code
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-ink/10 hover:border-primary"
-                  }`}
-                >
-                  {t.crest && <img src={t.crest} alt="" className="h-8 w-8 object-contain" />}
-                  <span className="font-mono text-[10px] uppercase tracking-widest">{t.tla || t.area.code}</span>
-                </button>
-              ))}
+            <div className="eyebrow text-ink/60">
+              {layer === "nations" ? "All nations" : "All stadiums"}
             </div>
+            {layer === "nations" ? (
+              <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {teamsByName.map((t) => (
+                  <button
+                    key={t.code}
+                    type="button"
+                    title={t.name}
+                    aria-label={t.name}
+                    aria-pressed={code === t.code}
+                    onClick={() => go({ team: t.code })}
+                    className={`flex flex-col items-center gap-2 border p-2 text-center transition ${
+                      code === t.code
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-ink/10 hover:border-primary"
+                    }`}
+                  >
+                    <Flag code={t.code} />
+                    <span className="font-mono text-[11px] uppercase tracking-widest">
+                      {t.code}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {venues.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={stadium === v.id}
+                    onClick={() => go({ stadium: v.id })}
+                    className={`border p-3 text-left transition ${
+                      stadium === v.id
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-ink/10 hover:border-primary"
+                    }`}
+                  >
+                    <span className="block truncate font-display text-base uppercase">
+                      {v.name}
+                    </span>
+                    <span className="block truncate font-mono text-[11px] opacity-70">
+                      {v.city}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -101,95 +168,257 @@ function ExplorerPage() {
   );
 }
 
-type Team = Awaited<ReturnType<typeof getWorldCupTeams>>[number];
-
-function Globe({ teams, selected, onSelect }: { teams: Team[]; selected: string | null; onSelect: (code: string) => void }) {
-  const [mounted, setMounted] = useState(false);
-  const [GlobeComp, setGlobeComp] = useState<any>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 600, h: 600 });
-
-  useEffect(() => {
-    setMounted(true);
-    import("react-globe.gl").then((mod) => setGlobeComp(() => mod.default));
-  }, []);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const ro = new ResizeObserver(() => {
-      if (!containerRef.current) return;
-      const r = containerRef.current.getBoundingClientRect();
-      setSize({ w: r.width, h: r.height });
-    });
-    ro.observe(containerRef.current);
-    return () => ro.disconnect();
-  }, [mounted]);
-
-  const points = useMemo(() => {
-    return teams
-      .map((t) => {
-        const coord = COUNTRY_COORDS[t.area.code];
-        if (!coord) return null;
-        return {
-          lat: coord[0],
-          lng: coord[1],
-          name: t.name,
-          code: t.area.code,
-          tla: t.tla,
-          selected: selected === t.area.code,
-        };
-      })
-      .filter(Boolean) as Array<{ lat: number; lng: number; name: string; code: string; tla: string; selected: boolean }>;
-  }, [teams, selected]);
-
+function Prompt({ title, text }: { title: string; text: string }) {
   return (
-    <div ref={containerRef} className="relative h-full w-full bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.06),transparent_60%)]">
-      {mounted && GlobeComp ? (
-        <GlobeComp
-          width={size.w}
-          height={size.h}
-          backgroundColor="rgba(0,0,0,0)"
-          globeImageUrl="//unpkg.com/three-globe/example/img/earth-dark.jpg"
-          showAtmosphere
-          atmosphereColor="#ffd166"
-          atmosphereAltitude={0.18}
-          pointsData={points}
-          pointLat="lat"
-          pointLng="lng"
-          pointColor={(p: any) => (p.selected ? "#FFD166" : "#E63946")}
-          pointAltitude={(p: any) => (p.selected ? 0.08 : 0.02)}
-          pointRadius={(p: any) => (p.selected ? 0.7 : 0.4)}
-          pointLabel={(p: any) => `<div style="font-family:Anton,sans-serif;background:#0a1226;color:white;padding:6px 10px;border:1px solid #ffd166">${p.name}</div>`}
-          onPointClick={(p: any) => onSelect(p.code)}
-        />
-      ) : (
-        <div className="grid h-full w-full place-items-center text-primary-foreground/60">
-          <span className="eyebrow">Loading globe…</span>
-        </div>
-      )}
+    <div className="border border-dashed border-ink/20 bg-secondary p-8 text-center">
+      <div className="eyebrow text-ink/60">{title}</div>
+      <p className="mt-3 text-sm text-muted-foreground">{text}</p>
     </div>
   );
 }
 
-// Minimal country code → [lat, lng] map for ISO-3 codes used by football-data.org.
-// Covers common World Cup nations; unknowns are simply hidden as points.
-const COUNTRY_COORDS: Record<string, [number, number]> = {
-  ARG: [-38.4, -63.6], BRA: [-14.2, -51.9], URU: [-32.5, -55.8], COL: [4.6, -74.1],
-  CHI: [-35.7, -71.5], PAR: [-23.4, -58.4], PER: [-9.2, -75.0], ECU: [-1.8, -78.2],
-  VEN: [6.4, -66.6], BOL: [-16.3, -63.6],
-  USA: [37.1, -95.7], CAN: [56.1, -106.3], MEX: [23.6, -102.5], CRC: [9.7, -83.7],
-  PAN: [8.5, -80.8], HON: [15.2, -86.2], JAM: [18.1, -77.3],
-  ENG: [52.4, -1.5], FRA: [46.6, 2.2], GER: [51.2, 10.4], ESP: [40.5, -3.7],
-  ITA: [41.9, 12.6], POR: [39.4, -8.2], NED: [52.1, 5.3], BEL: [50.5, 4.5],
-  CRO: [45.1, 15.2], SUI: [46.8, 8.2], DEN: [56.3, 9.5], SWE: [60.1, 18.6],
-  NOR: [60.5, 8.5], POL: [51.9, 19.1], SRB: [44.0, 21.0], AUT: [47.5, 14.6],
-  TUR: [38.9, 35.2], UKR: [48.4, 31.2], CZE: [49.8, 15.5], SCO: [56.5, -4.2],
-  WAL: [52.1, -3.8], IRL: [53.1, -7.7], HUN: [47.2, 19.5], GRE: [39.1, 21.8],
-  ROU: [45.9, 24.9],
-  MAR: [31.8, -7.1], TUN: [33.9, 9.5], EGY: [26.8, 30.8], ALG: [28.0, 1.7],
-  SEN: [14.5, -14.5], NGA: [9.1, 8.7], CMR: [7.4, 12.4], CIV: [7.5, -5.5],
-  GHA: [7.9, -1.0], RSA: [-30.6, 22.9],
-  JPN: [36.2, 138.3], KOR: [35.9, 127.8], AUS: [-25.3, 133.8], IRN: [32.4, 53.7],
-  KSA: [23.9, 45.1], QAT: [25.4, 51.2], UAE: [23.4, 53.8], IRQ: [33.2, 43.7],
-  CHN: [35.9, 104.2], NZL: [-40.9, 174.9], UZB: [41.4, 64.6],
-};
+const TABS = ["Matches", "Scorers", "Squad"] as const;
+
+function NationCard({ code }: { code: string }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Matches");
+  const t = team(code);
+  const games = matchesOf(code);
+  const goals = scorers.filter((s) => s.team === code);
+  const position = tables[t.group].findIndex((r) => r.code === code) + 1;
+  const [scored, conceded] = games.reduce(
+    ([f, a], m) => {
+      const [h, w] = finalScore(m);
+      return m.home === code ? [f + h, a + w] : [f + w, a + h];
+    },
+    [0, 0],
+  );
+
+  return (
+    <div className="border border-ink/10 bg-card p-6">
+      <div className="eyebrow text-cup-red">Selected nation</div>
+      <div className="mt-4 flex items-center gap-4">
+        <Flag code={code} className="w-20" />
+        <div className="min-w-0">
+          <h2 className="display-lg break-words text-primary">{t.name}</h2>
+          <div className="mt-1 eyebrow text-ink/60">{finish(code)}</div>
+        </div>
+      </div>
+
+      <dl className="mt-6 grid grid-cols-4 gap-px border border-ink/10 bg-ink/10 text-center">
+        {[
+          [`Group ${t.group}`, ["1st", "2nd", "3rd", "4th"][position - 1]],
+          ["Played", games.length],
+          ["Scored", scored],
+          ["Conceded", conceded],
+        ].map(([k, v]) => (
+          <div key={k} className="flex flex-col-reverse bg-background px-1 py-3">
+            <dt className="font-mono text-[11px] text-muted-foreground">{k}</dt>
+            <dd className="font-display text-xl text-primary">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-6 flex gap-6 border-b border-ink/15">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={tab === name}
+            onClick={() => setTab(name)}
+            className={`eyebrow -mb-px border-b-2 pb-3 transition-colors ${
+              tab === name
+                ? "border-cup-red text-primary"
+                : "border-transparent text-ink/60 hover:text-primary"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {tab === "Matches" && (
+        <ul className="divide-y divide-ink/10">
+          {games.map((m) => (
+            <Result key={m.id} m={m} code={code} />
+          ))}
+        </ul>
+      )}
+      {tab === "Scorers" &&
+        (goals.length ? (
+          <ul className="divide-y divide-ink/10">
+            {goals.map((s) => (
+              <li key={s.player} className="flex items-center justify-between py-3 text-sm">
+                <span>
+                  {s.player}
+                  {s.penalties > 0 && (
+                    <span className="text-muted-foreground"> ({s.penalties} pen.)</span>
+                  )}
+                </span>
+                <span className="font-display text-xl text-cup-red">{s.goals}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="py-6 text-sm text-muted-foreground">
+            {scored > 0
+              ? `No scorer of their own: the ${scored === 1 ? "only goal was" : "goals were"} put in by opponents.`
+              : "No goals at this tournament."}
+          </p>
+        ))}
+      {tab === "Squad" && <Squad code={code} />}
+
+      <Link
+        to="/bracket"
+        search={{ team: code }}
+        hash={games.length > 3 ? "knockouts" : `group-${t.group}`}
+        className="eyebrow mt-6 inline-block text-primary hover:text-cup-red"
+      >
+        {games.length > 3 ? "Road through the bracket →" : "Group table →"}
+      </Link>
+    </div>
+  );
+}
+
+function Result({ m, code }: { m: Match; code: string }) {
+  const rival = m.home === code ? m.away : m.home;
+  const [f, a] = m.home === code ? finalScore(m) : [...finalScore(m)].reverse();
+  const won = winner(m);
+  return (
+    <li>
+      <Link
+        to="/matches/$matchId"
+        params={{ matchId: m.id }}
+        className="group grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 py-3"
+      >
+        <span
+          className={`grid h-7 w-7 place-items-center font-display text-sm ${
+            won === code
+              ? "bg-cup-green text-primary"
+              : won
+                ? "bg-cup-red text-white"
+                : "bg-ink/10 text-primary"
+          }`}
+        >
+          {won === code ? "W" : won ? "L" : "D"}
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2">
+            <Flag code={rival} className="w-5" />
+            <span className="truncate font-display text-base uppercase text-primary transition-colors group-hover:text-cup-red">
+              {team(rival).name}
+            </span>
+          </span>
+          <span className="mt-1 block truncate font-mono text-[11px] text-muted-foreground">
+            {formatDay(m.date)} · {stageName(m.stage)} · {venue(m.venue).metro}
+          </span>
+        </span>
+        <span className="text-right font-display text-xl text-primary">
+          {f}–{a}
+          {m.et && (
+            <span className="block font-mono text-[11px] text-muted-foreground">
+              {m.pens ? "pens" : "aet"}
+            </span>
+          )}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+const POSITIONS = {
+  GK: "Goalkeepers",
+  DF: "Defenders",
+  MF: "Midfielders",
+  FW: "Forwards",
+} as const;
+
+function Squad({ code }: { code: string }) {
+  const [players, setPlayers] = useState<Player[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    loadSquads().then(
+      (squads) => !stale && setPlayers(squads[code]),
+      () => !stale && setFailed(true),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [code]);
+
+  if (!players) {
+    return (
+      <p className="py-6 text-sm text-muted-foreground">
+        {failed
+          ? "The squad did not load. Check your connection and reload the page."
+          : "Loading the squad…"}
+      </p>
+    );
+  }
+  return (
+    <div
+      className="mt-4 max-h-[420px] space-y-5 overflow-y-auto pr-2"
+      tabIndex={0}
+      role="region"
+      aria-label="Squad"
+    >
+      {(Object.keys(POSITIONS) as Player["pos"][]).map((pos) => (
+        <section key={pos}>
+          <h3 className="font-display text-base uppercase text-primary">{POSITIONS[pos]}</h3>
+          <ul className="mt-1 divide-y divide-ink/10">
+            {players
+              .filter((p) => p.pos === pos)
+              .map((p) => (
+                <li
+                  key={p.n}
+                  className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 py-2 text-sm"
+                >
+                  <span className="font-mono text-xs leading-5 text-ink/60">{p.n}</span>
+                  <span className="truncate">{p.name}</span>
+                  <span className="truncate text-right text-muted-foreground">{p.club}</span>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function StadiumCard({ id }: { id: string }) {
+  const v = venue(id);
+  const games = matches.filter((m) => m.venue === id);
+  return (
+    <div className="border border-ink/10 bg-card p-6">
+      <div className="eyebrow text-cup-red">Selected stadium</div>
+      <h2 className="mt-4 display-lg text-primary">{v.name}</h2>
+      <div className="mt-2 text-sm text-muted-foreground">
+        {v.city}, {v.country}. {games.length} matches, biggest crowd{" "}
+        {formatNumber(Math.max(...games.map((m) => m.attendance)))}.
+      </div>
+      <ul className="mt-4 divide-y divide-ink/10 border-t border-ink/15">
+        {games.map((m) => {
+          const [h, a] = finalScore(m);
+          return (
+            <li key={m.id}>
+              <Link to="/matches/$matchId" params={{ matchId: m.id }} className="group block py-3">
+                <span className="flex items-center gap-2 font-display text-base uppercase text-primary transition-colors group-hover:text-cup-red">
+                  <Flag code={m.home} className="w-5" />
+                  <span className="truncate">{team(m.home).name}</span>
+                  <span className="shrink-0">
+                    {h}–{a}
+                  </span>
+                  <span className="truncate">{team(m.away).name}</span>
+                  <Flag code={m.away} className="w-5" />
+                </span>
+                <span className="mt-1 block font-mono text-[11px] text-muted-foreground">
+                  {formatDay(m.date)} · {stageName(m.stage)}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

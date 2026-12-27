@@ -1,0 +1,50 @@
+[
+ {
+  "award": "Golden Ball",
+  "note": "Best player",
+  "player": "Rodri",
+  "team": "ESP"
+ },
+ {
+  "award": "Golden Boot",
+  "note": "10 goals, 4 assists",
+  "player": "Kylian Mbappé",
+  "team": "FRA"
+ },
+ {
+  "award": "Golden Glove",
+  "note": "Best goalkeeper",
+  "player": "Unai Simón",
+  "team": "ESP"
+ },
+ {
+  "award": "Young Player",
+  "note": "Best player aged 21 or under",
+  "player": "Pau Cubarsí",
+  "team": "ESP"
+ },
+ {
+  "award": "Silver Ball",
+  "note": "Second best player",
+  "player": "Lionel Messi",
+  "team": "ARG"
+ },
+ {
+  "award": "Silver Boot",
+  "note": "8 goals, 4 assists",
+  "player": "Lionel Messi",
+  "team": "ARG"
+ },
+ {
+  "award": "Bronze Ball",
+  "note": "Third best player",
+  "player": "Kylian Mbappé",
+  "team": "FRA"
+ },
+ {
+  "award": "Bronze Boot",
+  "note": "7 goals, 1 assist",
+  "player": "Jude Bellingham",
+  "team": "ENG"
+ }
+]

@@ -1,0 +1,39 @@
+{
+  "about": "Differences between the openfootball file and the FIFA match reports as cited on Wikipedia. build-data.mjs applies them and stops if one no longer matches the source file.",
+  "minutes": [
+    { "match": "Austria|Jordan", "scorer": "Romano Schmid", "from": "21", "to": "20" },
+    { "match": "Mexico|Ecuador", "scorer": "Julián Quiñones", "from": "31", "to": "22" },
+    { "match": "Mexico|Ecuador", "scorer": "Raúl Jiménez", "from": "45+1", "to": "31" },
+    { "match": "England|Argentina", "scorer": "Enzo Fernández", "from": "86", "to": "85" },
+    { "match": "England|Argentina", "scorer": "Lautaro Martínez", "from": "92", "to": "90+2" }
+  ],
+  "halfTime": [{ "match": "Mexico|Ecuador", "from": [1, 0], "to": [2, 0] }],
+  "names": {
+    "Hwang In-Beom": "Hwang In-beom",
+    "Oh Hyeon-Gyu": "Oh Hyeon-gyu",
+    "Ladislav Krejcí": "Ladislav Krejčí",
+    "Ermin Mahmic": "Ermin Mahmić",
+    "Kerim Alajbegovic": "Kerim Alajbegović",
+    "Mahmoud Abunada": "Mahmud Abunada",
+    "Damian Bobadilla": "Damián Bobadilla",
+    "Mauricio": "Maurício",
+    "Baris Alper Yilmaz": "Barış Alper Yılmaz",
+    "Junya Ito": "Junya Itō",
+    "Kaishu Sano": "Kaishū Sano",
+    "Mohammad Mohebbi": "Mohammad Mohebi",
+    "Mostafa Zico": "Mostafa Ziko",
+    "Maxi Araújo": "Maximiliano Araújo",
+    "Agustín Cano": "Agustín Canobbio",
+    "Leo Østigard": "Leo Østigård",
+    "Marko Arnautovic": "Marko Arnautović",
+    "Sasa Kalajdzic": "Saša Kalajdžić",
+    "Mousa Al-Tamari": "Musa Al-Taamari",
+    "Jáminton Campaz": "Jaminton Campaz",
+    "Petar Sucic": "Petar Sučić",
+    "Nikola Vlasic": "Nikola Vlašić",
+    "Ivan Perisic": "Ivan Perišić",
+    "Stephan Eustáquio": "Stephen Eustáquio",
+    "Diney Borges": "Diney",
+    "Julián Álvarez": "Julián Alvarez"
+  }
+}

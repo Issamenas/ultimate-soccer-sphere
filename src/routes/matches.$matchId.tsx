@@ -1,224 +1,432 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { getMatch, type MatchSummary } from "@/lib/football.functions";
-import { useMemo } from "react";
-
-const matchQO = (id: number) =>
-  queryOptions({
-    queryKey: ["match", id],
-    queryFn: () => getMatch({ data: { id } }),
-    staleTime: 30_000,
-  });
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Flag } from "@/components/flag";
+import { useReplay, type Replay } from "@/lib/use-replay";
+import {
+  decidedBy,
+  finalScore,
+  findMatch,
+  formatDay,
+  formatNumber,
+  matches,
+  scoreAfter,
+  stageLabel,
+  team,
+  venue,
+  winner,
+  type Goal,
+  type Match,
+  type Pair,
+} from "@/lib/worldcup";
 
 export const Route = createFileRoute("/matches/$matchId")({
-  head: ({ params }) => ({
-    meta: [
-      { title: `Match ${params.matchId} — Sports Heaven` },
-      { name: "description", content: "Live score, timeline and story of the match." },
-    ],
-  }),
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(matchQO(Number(params.matchId))),
-  component: MatchPage,
-  errorComponent: ({ error }) => (
-    <div className="mx-auto max-w-2xl p-12 text-center">
-      <div className="eyebrow text-cup-red">Match unavailable</div>
-      <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
-      <Link to="/matches" className="eyebrow mt-6 inline-block text-primary">← Back to all matches</Link>
-    </div>
-  ),
+  loader: ({ params }) => {
+    const match = findMatch(params.matchId);
+    if (!match) throw notFound();
+    return match;
+  },
+  head: ({ loaderData: m }) => {
+    if (!m) return { meta: [{ title: "Match not found — Sports Heaven" }] };
+    const [home, away] = finalScore(m);
+    const title = `${team(m.home).name} ${home}–${away} ${team(m.away).name}`;
+    const place = venue(m.venue);
+    return {
+      meta: [
+        { title: `${title} — Sports Heaven` },
+        {
+          name: "description",
+          content: `${stageLabel(m)}, ${formatDay(m.date)} 2026, ${place.name}, ${place.city}. Replay the match goal by goal.`,
+        },
+      ],
+    };
+  },
+  component: MatchRoute,
 });
 
-function MatchPage() {
-  const { matchId } = Route.useParams();
-  const { data: m } = useSuspenseQuery(matchQO(Number(matchId)));
+// Keyed by match, so moving to the next one starts a fresh replay.
+function MatchRoute() {
+  const m = Route.useLoaderData();
+  return <MatchPage key={m.id} m={m} />;
+}
 
-  const live = m.status === "IN_PLAY" || m.status === "PAUSED";
-  const finished = m.status === "FINISHED";
-
+function MatchPage({ m }: { m: Match }) {
+  const replay = useReplay(m);
   return (
     <div>
-      <Hero m={m} live={live} finished={finished} />
+      <Hero m={m} replay={replay} />
       <div className="mx-auto grid max-w-[1400px] gap-12 px-6 py-16 lg:grid-cols-[1.4fr_1fr]">
-        <Timeline m={m} />
+        <Timeline m={m} replay={replay} />
         <Sidebar m={m} />
       </div>
+      <Neighbours m={m} />
     </div>
   );
 }
 
-function Hero({ m, live, finished }: { m: MatchSummary; live: boolean; finished: boolean }) {
-  const date = new Date(m.utcDate);
+function Hero({ m, replay }: { m: Match; replay: Replay }) {
+  const [home, away] = replay.score;
   return (
     <section className="border-b border-ink/10 bg-secondary">
       <div className="mx-auto max-w-[1400px] px-6 py-12">
-        <Link to="/matches" className="eyebrow text-ink/50 hover:text-primary">← Match Center</Link>
+        <Link to="/matches" className="eyebrow text-ink/60 hover:text-primary">
+          ← Match Center
+        </Link>
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <span className="eyebrow text-cup-red">{m.competition.name}</span>
-          {m.stage && <span className="eyebrow text-ink/50">· {m.stage.replaceAll("_", " ")}</span>}
-          {m.group && <span className="eyebrow text-ink/50">· {m.group}</span>}
-          {live && <span className="eyebrow live-dot text-cup-red">Live {m.minute ? `${m.minute}'` : ""}</span>}
-          {finished && <span className="eyebrow text-ink/50">· Full Time</span>}
+          <span className="eyebrow text-cup-red">World Cup 2026</span>
+          <span className="eyebrow text-ink/60">· {stageLabel(m)}</span>
+          {replay.finished ? (
+            <span className="eyebrow text-ink/60">· {m.et ? "After extra time" : "Full time"}</span>
+          ) : (
+            <span className="eyebrow live-dot text-cup-red">Replay {replay.minute}'</span>
+          )}
         </div>
+        <h1 className="sr-only">
+          {team(m.home).name} against {team(m.away).name}
+        </h1>
 
-        <div className="mt-8 grid grid-cols-[1fr_auto_1fr] items-center gap-6">
-          <TeamHero team={m.homeTeam} side="home" />
+        <div className="mt-8 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">
+          <TeamHero code={m.home} side="home" />
           <div className="text-center">
-            <div className="display-xxl text-primary">
-              {m.score.fullTime.home ?? "—"}
-              <span className="mx-2 text-ink/30">:</span>
-              {m.score.fullTime.away ?? "—"}
+            <div className="display-xxl whitespace-nowrap text-primary">
+              {home}
+              <span className="mx-1 text-ink/30 sm:mx-2">:</span>
+              {away}
             </div>
-            <div className="mt-3 eyebrow text-ink/50">
-              {date.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+            <div className="mt-3 eyebrow text-ink/60">
+              {formatDay(m.date, "short")}
+              <span className="hidden sm:inline"> · {m.time}</span>
             </div>
-            {m.score.halfTime.home !== null && (
-              <div className="mt-1 font-mono text-xs text-muted-foreground">
-                HT {m.score.halfTime.home} - {m.score.halfTime.away}
-              </div>
-            )}
+            <div className="mt-1 h-5 font-mono text-xs text-muted-foreground">
+              {replay.finished && m.pens
+                ? `Penalties ${m.pens[0]} - ${m.pens[1]}`
+                : replay.passed(45) && `HT ${m.ht[0]} - ${m.ht[1]}`}
+            </div>
           </div>
-          <TeamHero team={m.awayTeam} side="away" />
+          <TeamHero code={m.away} side="away" />
         </div>
+        <Player m={m} replay={replay} />
       </div>
     </section>
   );
 }
 
-function TeamHero({ team, side }: { team: MatchSummary["homeTeam"]; side: "home" | "away" }) {
+function TeamHero({ code, side }: { code: string; side: "home" | "away" }) {
+  const t = team(code);
   return (
-    <div className={`flex items-center gap-4 ${side === "away" ? "flex-row-reverse text-right" : ""}`}>
-      {team.crest ? (
-        <img src={team.crest} alt={team.name} className="h-20 w-20 shrink-0 object-contain" />
-      ) : (
-        <div className="h-20 w-20 shrink-0 bg-muted" />
-      )}
-      <div className="min-w-0">
-        <div className="eyebrow text-ink/50">{side === "home" ? "Home" : "Away"}</div>
-        <div className="display-lg text-primary">{team.name}</div>
+    <Link
+      to="/explorer"
+      search={{ team: code }}
+      className={`group flex flex-col items-center gap-3 text-center md:gap-4 ${
+        side === "away" ? "md:flex-row-reverse md:text-right" : "md:flex-row md:text-left"
+      }`}
+    >
+      <Flag code={code} className="w-14 md:w-24" />
+      <div className="min-w-0 max-w-full">
+        <div className="hidden eyebrow text-ink/60 md:block">{t.confederation}</div>
+        <div className="display-lg break-words text-primary transition-colors group-hover:text-cup-red max-sm:text-xl md:mt-2">
+          {t.name}
+        </div>
       </div>
+    </Link>
+  );
+}
+
+function Player({ m, replay }: { m: Match; replay: Replay }) {
+  const { position, last, minutes, goalAt } = replay;
+  return (
+    <div className="mt-10 grid grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-4 border-t border-ink/15 pt-6">
+      <button
+        type="button"
+        onClick={replay.toggle}
+        className="bg-primary px-5 py-3 text-xs font-bold uppercase tracking-widest text-primary-foreground transition-transform hover:scale-[1.02]"
+      >
+        {replay.playing ? "Pause" : replay.finished ? "Replay" : "Play"}
+      </button>
+      <div className="relative">
+        <input
+          type="range"
+          min={0}
+          max={last}
+          value={position}
+          onChange={(e) => replay.seek(Number(e.target.value))}
+          aria-label="Match clock"
+          aria-valuetext={`Minute ${minutes[position]}, ${replay.score[0]} to ${replay.score[1]}`}
+          className="match-clock block w-full"
+        />
+        {/* 9px is half the slider thumb: marks line up with where the thumb can go. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-[9px] top-full h-3">
+          {goalAt.map((at, i) => (
+            <span
+              key={i}
+              className={`absolute top-0 h-3 w-1 -translate-x-1/2 ${m.goals[i].side === 0 ? "bg-cup-green" : "bg-cup-red"}`}
+              style={{ left: `${(at / last) * 100}%` }}
+            />
+          ))}
+        </div>
+      </div>
+      <span className="text-right font-mono text-sm text-primary">{minutes[position]}'</span>
     </div>
   );
 }
 
-type Beat = { minute: string; title: string; detail: string; tone: "neutral" | "good" | "bad" | "key" };
+type Beat =
+  | { kind: "goal"; minute: string; goal: Goal; score: Pair; at: number }
+  | { kind: "whistle"; minute: string; title: string; detail: string; after: number };
 
-function Timeline({ m }: { m: MatchSummary }) {
-  const beats = useMemo(() => buildStory(m), [m]);
+function buildStory(m: Match, goalAt: number[]): Beat[] {
+  const names = [team(m.home).name, team(m.away).name];
+  const lead = ([h, a]: Pair) =>
+    h === a
+      ? `Level at ${h}–${a}.`
+      : `${names[h > a ? 0 : 1]} lead ${Math.max(h, a)}–${Math.min(h, a)}.`;
+  const won = winner(m);
+  const goalsIn = (from: number, to: number): Beat[] =>
+    m.goals.flatMap((goal, i): Beat[] => {
+      const base = Number(goal.minute.split("+")[0]);
+      return base > from && base <= to
+        ? [
+            {
+              kind: "goal",
+              minute: goal.minute,
+              goal,
+              score: scoreAfter(m.goals.slice(0, i + 1)),
+              at: goalAt[i],
+            },
+          ]
+        : [];
+    });
+  const whistle = (minute: string, title: string, detail: string, after: number): Beat => ({
+    kind: "whistle",
+    minute,
+    title,
+    detail,
+    after,
+  });
+
+  const place = venue(m.venue);
+  const beats: Beat[] = [
+    whistle(
+      "0",
+      "Kick-off",
+      `${place.name}, ${place.city}. ${m.time} local time, ${formatNumber(m.attendance)} in the stands.`,
+      -1,
+    ),
+    ...goalsIn(0, 45),
+    whistle("45", "Half-time", lead(m.ht), 45),
+    ...goalsIn(45, 90),
+  ];
+  if (m.et) {
+    beats.push(
+      whistle("90", "Extra time", `${m.ft[0]}–${m.ft[1]} after ninety minutes.`, 90),
+      ...goalsIn(90, 120),
+    );
+  }
+  if (m.pens) {
+    beats.push(
+      whistle("120", "Penalties", `Still ${m.et![0]}–${m.et![1]}, so it goes to a shoot-out.`, 120),
+    );
+  }
+  const [h, a] = finalScore(m);
+  beats.push(
+    whistle(
+      m.et ? "120" : "90",
+      won ? `${team(won).name} win` : "Honours even",
+      m.pens
+        ? `${Math.max(...m.pens)}–${Math.min(...m.pens)} on penalties.`
+        : `${h}–${a} ${m.et ? "after extra time" : "at full time"}.`,
+      m.et ? 120 : 90,
+    ),
+  );
+  return beats;
+}
+
+function Timeline({ m, replay }: { m: Match; replay: Replay }) {
+  const beats = buildStory(m, replay.goalAt);
   return (
     <section>
       <div className="eyebrow text-cup-red">Match Story</div>
-      <h2 className="mt-3 display-lg text-primary">A Netflix-style timeline.</h2>
+      <h2 className="mt-3 display-lg text-primary">
+        {m.goals.length === 0
+          ? "Goalless."
+          : m.goals.length === 1
+            ? "One goal."
+            : `${m.goals.length} goals, in order.`}
+      </h2>
       <p className="mt-3 max-w-xl text-sm text-muted-foreground">
-        An at-a-glance narrative of the match — chapters, momentum swings and key moments,
-        generated from the live data feed.
+        Press replay, or drag the clock above, and the story fills in as it happened. Select a goal
+        to jump to it.
       </p>
       <ol className="mt-10 space-y-0">
-        {beats.map((b, i) => (
-          <li key={i} className="grid grid-cols-[5rem_1.5rem_1fr] gap-4">
-            <div className="pt-1 text-right font-mono text-sm text-ink/50">{b.minute}</div>
-            <div className="relative flex justify-center">
-              <span className="absolute inset-y-0 w-px bg-ink/15" />
-              <span
-                className={`relative mt-1.5 h-3 w-3 rounded-full ring-4 ring-background ${
-                  b.tone === "good" ? "bg-cup-green"
-                  : b.tone === "bad" ? "bg-cup-red"
-                  : b.tone === "key" ? "bg-cup-gold"
-                  : "bg-ink/40"
-                }`}
-              />
-            </div>
-            <div className="pb-8">
-              <div className="font-display text-xl uppercase text-primary">{b.title}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{b.detail}</p>
-            </div>
-          </li>
-        ))}
+        {beats.map((b, i) => {
+          const reached =
+            b.kind === "goal" ? b.at <= replay.position : b.after < 0 || replay.passed(b.after);
+          return (
+            <li
+              key={i}
+              className={`grid grid-cols-[3.5rem_1.5rem_minmax(0,1fr)] gap-4 transition-opacity duration-300 sm:grid-cols-[5rem_1.5rem_minmax(0,1fr)] ${reached ? "" : "opacity-20"}`}
+            >
+              <div className="pt-1 text-right font-mono text-sm text-ink/60">{b.minute}'</div>
+              <div className="relative flex justify-center">
+                <span
+                  className={`absolute w-px bg-ink/15 ${i === beats.length - 1 ? "top-0 h-2" : "inset-y-0"}`}
+                />
+                <span
+                  className={`relative mt-1.5 h-3 w-3 rounded-full ring-4 ring-background ${
+                    b.kind === "goal"
+                      ? b.goal.side === 0
+                        ? "bg-cup-green"
+                        : "bg-cup-red"
+                      : i === beats.length - 1
+                        ? "bg-cup-gold"
+                        : "bg-ink/40"
+                  }`}
+                />
+              </div>
+              {b.kind === "goal" ? (
+                <GoalBeat m={m} beat={b} onSelect={() => replay.seek(b.at)} />
+              ) : (
+                <div className="pb-8">
+                  <div className="font-display text-xl uppercase text-primary">{b.title}</div>
+                  <p className="mt-1 text-sm text-muted-foreground">{b.detail}</p>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
 }
 
-function Sidebar({ m }: { m: MatchSummary }) {
+function GoalBeat({
+  m,
+  beat,
+  onSelect,
+}: {
+  m: Match;
+  beat: Extract<Beat, { kind: "goal" }>;
+  onSelect: () => void;
+}) {
+  const { goal, score } = beat;
+  const code = goal.side === 0 ? m.home : m.away;
+  const how = goal.own ? "Own goal for" : goal.penalty ? "Penalty for" : "Goal for";
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="group flex items-start justify-between gap-4 pb-8 text-left"
+    >
+      <span className="min-w-0">
+        <span className="block font-display text-xl uppercase text-primary transition-colors group-hover:text-cup-red">
+          {goal.player}
+        </span>
+        <span className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <Flag code={code} className="w-5" />
+          {how} {team(code).name}
+        </span>
+      </span>
+      <span className="shrink-0 font-display text-2xl text-primary">
+        <span className={goal.side === 0 ? "" : "text-ink/40"}>{score[0]}</span>
+        <span className="mx-1 text-ink/30">:</span>
+        <span className={goal.side === 1 ? "" : "text-ink/40"}>{score[1]}</span>
+      </span>
+    </button>
+  );
+}
+
+function Sidebar({ m }: { m: Match }) {
+  const place = venue(m.venue);
+  const won = winner(m);
   return (
     <aside className="space-y-6">
       <div className="border border-ink/10 bg-card p-6">
         <div className="eyebrow text-cup-red">Snapshot</div>
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
-          <Field k="Status" v={m.status.replaceAll("_", " ")} />
-          <Field k="Matchday" v={m.matchday ? `#${m.matchday}` : "—"} />
-          <Field k="Stage" v={m.stage?.replaceAll("_", " ") ?? "—"} />
-          <Field k="Group" v={m.group ?? "—"} />
-          <Field k="Winner" v={m.score.winner?.replace("_", " ") ?? "—"} />
-          <Field k="Kickoff" v={new Date(m.utcDate).toLocaleString()} />
+          <Field k="Stage" v={stageLabel(m)} />
+          <Field k="Decided" v={decidedBy(m)} />
+          <Field k="Winner" v={won ? team(won).name : "Draw"} />
+          <Field k="Attendance" v={formatNumber(m.attendance)} />
+          <Field k="Stadium" v={place.name} />
+          <Field k="City" v={`${place.city}, ${place.country}`} />
+          <Field k="Kick-off" v={`${formatDay(m.date)}, ${m.time}`} note={m.offset} />
+          <LocalKickOff utc={m.utc} />
         </dl>
       </div>
 
       <div className="border border-ink/10 bg-primary p-6 text-primary-foreground">
-        <div className="eyebrow text-cup-gold">Coming soon</div>
-        <h3 className="mt-2 display-lg">AI Commentator</h3>
+        <div className="eyebrow text-cup-gold">{m.group ? `Group ${m.group}` : "Knockouts"}</div>
+        <h3 className="mt-2 display-lg">{m.group ? "What it meant" : "Where it led"}</h3>
         <p className="mt-2 text-sm text-primary-foreground/70">
-          Tactical breakdowns, xG analysis and a live momentum graph — wired into Lovable AI.
+          {m.group
+            ? "See how the group finished and who went through."
+            : "See the tie in the bracket and follow either team through it."}
         </p>
-      </div>
-
-      <div className="border border-ink/10 bg-card p-6">
-        <div className="eyebrow text-ink/50">Competition</div>
-        <div className="mt-2 flex items-center gap-3">
-          {m.competition.emblem && <img src={m.competition.emblem} alt="" className="h-10 w-10 object-contain" />}
-          <div className="font-display text-xl uppercase text-primary">{m.competition.name}</div>
-        </div>
+        <Link
+          to="/bracket"
+          search={{ team: won ?? m.home }}
+          hash={m.group ? `group-${m.group}` : "knockouts"}
+          className="eyebrow mt-5 inline-block text-cup-gold hover:text-primary-foreground"
+        >
+          {m.group ? "Open the table →" : "Open the bracket →"}
+        </Link>
       </div>
     </aside>
   );
 }
 
-function Field({ k, v }: { k: string; v: string }) {
+function Field({ k, v, note }: { k: string; v: string; note?: string }) {
   return (
     <div>
-      <dt className="eyebrow text-ink/50">{k}</dt>
-      <dd className="mt-1 font-display text-base uppercase text-primary">{v}</dd>
+      <dt className="eyebrow text-ink/60">{k}</dt>
+      <dd className="mt-1 font-display text-base uppercase text-primary">
+        {v}
+        {note && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{note}</span>}
+      </dd>
     </div>
   );
 }
 
-function buildStory(m: MatchSummary): Beat[] {
-  const home = m.homeTeam.name;
-  const away = m.awayTeam.name;
-  const ht = m.score.halfTime;
-  const ft = m.score.fullTime;
-  const finished = m.status === "FINISHED";
-  const live = m.status === "IN_PLAY" || m.status === "PAUSED";
+/** The visitor's own timezone is unknown on the server, so this fills in after loading. */
+function LocalKickOff({ utc }: { utc: string }) {
+  const [text, setText] = useState("—");
+  useEffect(() => {
+    setText(
+      new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(utc)),
+    );
+  }, [utc]);
+  return <Field k="Your time" v={text} />;
+}
 
-  const beats: Beat[] = [
-    { minute: "0'", title: "Kick-off", detail: `${home} vs ${away} gets underway.`, tone: "neutral" },
-    { minute: "15'", title: "Opening exchanges", detail: "Both sides feel each other out, possession trading hands.", tone: "neutral" },
-  ];
+function Neighbours({ m }: { m: Match }) {
+  const i = matches.findIndex((x) => x.id === m.id);
+  const [prev, next] = [matches[i - 1], matches[i + 1]];
+  return (
+    <nav
+      aria-label="Other matches"
+      className="mx-auto grid max-w-[1400px] gap-4 px-6 sm:grid-cols-2"
+    >
+      {prev ? <Neighbour m={prev} label="← Previous match" /> : <span />}
+      {next && <Neighbour m={next} label="Next match →" end />}
+    </nav>
+  );
+}
 
-  if (ht.home !== null && ht.away !== null) {
-    let tone: Beat["tone"] = "key";
-    let title = "Half-time";
-    if (ht.home > ht.away) { title = `${home} ahead at the break`; tone = "good"; }
-    else if (ht.away > ht.home) { title = `${away} ahead at the break`; tone = "bad"; }
-    beats.push({ minute: "45'", title, detail: `Half-time score: ${ht.home} - ${ht.away}.`, tone });
-    beats.push({ minute: "60'", title: "Tactical shifts", detail: "Subs warm up, momentum starts to swing.", tone: "neutral" });
-  }
-
-  if (live && m.minute) {
-    beats.push({ minute: `${m.minute}'`, title: "Live now", detail: "The match is still in play — score updates in real time.", tone: "key" });
-  }
-
-  if (finished && ft.home !== null && ft.away !== null) {
-    let title = "Full time — Draw";
-    let tone: Beat["tone"] = "neutral";
-    if (ft.home > ft.away) { title = `Full time — ${home} win it`; tone = "good"; }
-    else if (ft.away > ft.home) { title = `Full time — ${away} take it`; tone = "bad"; }
-    beats.push({ minute: "90'", title, detail: `Final score: ${ft.home} - ${ft.away}.`, tone });
-  }
-
-  if (!live && !finished) {
-    beats.push({ minute: "TBD", title: "Story to be written", detail: "Check back at kick-off — the match story will unfold here in real time.", tone: "neutral" });
-  }
-
-  return beats;
+function Neighbour({ m, label, end = false }: { m: Match; label: string; end?: boolean }) {
+  return (
+    <Link
+      to="/matches/$matchId"
+      params={{ matchId: m.id }}
+      className={`border border-ink/10 bg-card p-6 transition-all hover:-translate-y-0.5 hover:border-primary ${end ? "sm:text-right" : ""}`}
+    >
+      <div className="eyebrow text-ink/60">{label}</div>
+      <div className="mt-2 font-display text-xl uppercase text-primary">
+        {team(m.home).name} v {team(m.away).name}
+      </div>
+    </Link>
+  );
 }
