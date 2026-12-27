@@ -153,8 +153,8 @@ export const bracket = (() => {
   const rounds: { stage: Stage; games: Match[] }[] = [{ stage: "FINAL", games: [finalMatch] }];
   for (const stage of ROUND_ORDER.slice(0, -1).reverse()) {
     const games = rounds[0].games.flatMap((next) =>
-      [next.home, next.away].map(
-        (code) => matches.find((m) => m.stage === stage && (m.home === code || m.away === code))!,
+      [next.home, next.away].map((code) =>
+        matches.find((m) => m.stage === stage && (m.home === code || m.away === code))!,
       ),
     );
     rounds.unshift({ stage, games });
