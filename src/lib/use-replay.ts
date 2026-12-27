@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { matchMinutes, parseMinute, scoreAfter, type Match } from "@/lib/worldcup";
+import { matchMinutes, parseMinute, scoreAfter, type Playable } from "@/lib/worldcup";
 
 const TICK = 70;
 const GOAL_PAUSE = 900;
 
 /**
  * Plays a finished match back. `position` is an index into the list of match minutes and
- * starts at the end, so the page opens on the final result.
+ * starts at the end, so the page opens on the final result. `events` are other minutes the
+ * clock has to stop at, such as substitutions. Pass a stable `m` and `events`.
  */
-export function useReplay(m: Match) {
-  const minutes = useMemo(() => matchMinutes(m), [m]);
+export function useReplay(m: Playable, events?: string[], autoplay = false) {
+  const minutes = useMemo(() => matchMinutes(m, events), [m, events]);
   const last = minutes.length - 1;
-  const [position, setPosition] = useState(last);
-  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(autoplay ? 0 : last);
+  const [playing, setPlaying] = useState(autoplay);
 
   const goalAt = useMemo(() => m.goals.map((g) => minutes.indexOf(g.minute)), [m, minutes]);
   const goals = m.goals.filter((_, i) => goalAt[i] <= position);

@@ -6,6 +6,7 @@ const links = [
   { to: "/matches", label: "Matches" },
   { to: "/bracket", label: "Bracket" },
   { to: "/explorer", label: "Explorer" },
+  { to: "/finals", label: "History" },
 ] as const;
 
 function NavLinks({ className }: { className: string }) {
@@ -41,7 +42,7 @@ export function SiteNav() {
             Sports&nbsp;Heaven
           </span>
         </Link>
-        <NavLinks className="hidden items-center gap-8 md:flex" />
+        <NavLinks className="hidden items-center gap-6 md:flex lg:gap-8" />
         <div className="flex items-center gap-3">
           <span className="eyebrow hidden text-cup-red lg:inline">Full time</span>
           <Link
@@ -53,7 +54,7 @@ export function SiteNav() {
           </Link>
         </div>
       </div>
-      <NavLinks className="flex justify-between gap-3 border-t border-ink/10 px-6 pt-3 pb-4 [&_.eyebrow]:tracking-[0.12em] md:hidden" />
+      <NavLinks className="flex justify-between gap-2 border-t border-ink/10 px-6 pt-3 pb-4 [&_.eyebrow]:tracking-[0.06em] [&_.eyebrow]:sm:tracking-[0.12em] md:hidden" />
     </header>
   );
 }
@@ -86,6 +87,11 @@ export function SiteFooter() {
               <li>
                 <Link to="/explorer" className="hover:text-cup-gold">
                   World Explorer
+                </Link>
+              </li>
+              <li>
+                <Link to="/finals" className="hover:text-cup-gold">
+                  Every Final since 1930
                 </Link>
               </li>
             </ul>

@@ -71,14 +71,20 @@ export type Player = {
   name: string;
   club: string;
   born: string;
+  /** Shirt-label version of the name, when it differs. */
+  short?: string;
 };
 
-export const { teams, venues, matches, tables, awards } = data as unknown as {
+/** Winner of each edition, first to last. */
+export type Champion = { year: number; name: string; flag: string };
+
+export const { teams, venues, matches, tables, awards, champions } = data as unknown as {
   teams: Team[];
   venues: Venue[];
   matches: Match[];
   tables: Record<string, TableRow[]>;
   awards: Award[];
+  champions: Champion[];
 };
 
 const teamByCode = new Map(teams.map((t) => [t.code, t]));
@@ -190,7 +196,7 @@ export const totals = {
   attendance: matches.reduce((n, m) => n + m.attendance, 0),
 };
 
-/** Loaded on demand: 1,248 players are only needed in the explorer. */
+/** Loaded on demand: 1,248 players are only needed for squads and line-ups. */
 export const loadSquads = async () =>
   (await import("@/data/squads.json")).default as unknown as Record<string, Player[]>;
 
@@ -201,21 +207,21 @@ export const parseMinute = (minute: string): [base: number, added: number] => {
   return [base, added];
 };
 
+/** What the match clock needs to know: works for 2026 matches and for the old finals. */
+export type Playable = { goals: Goal[]; et?: unknown };
+
 /**
- * Every minute of a match as a label, with stoppage time as long as the last goal in it.
- * The replay slider walks over this list, so 45+2 really sits between 45 and 46.
+ * Every minute of a match as a label, with stoppage time as long as the last thing that
+ * happened in it. The replay slider walks over this list, so 45+2 really sits between
+ * 45 and 46.
  */
-export function matchMinutes(m: Match): string[] {
+export function matchMinutes(m: Playable, events: string[] = []): string[] {
+  const happened = [...m.goals.map((g) => g.minute), ...events].map(parseMinute);
   const minutes = ["0"];
   for (let i = 1; i <= (m.et ? 120 : 90); i++) {
     minutes.push(String(i));
     if (i === 45 || i === 90 || i === 105 || i === 120) {
-      const added = Math.max(
-        0,
-        ...m.goals
-          .map((g) => parseMinute(g.minute))
-          .map(([base, extra]) => (base === i ? extra : 0)),
-      );
+      const added = Math.max(0, ...happened.map(([base, extra]) => (base === i ? extra : 0)));
       for (let e = 1; e <= added; e++) minutes.push(`${i}+${e}`);
     }
   }

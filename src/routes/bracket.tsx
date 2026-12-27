@@ -1,21 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { Flag } from "@/components/flag";
+import { KnockoutTree, Tie } from "@/components/knockout-tree";
 import { SectionHeader } from "@/components/section-header";
 import {
-  bracket,
-  decidedBy,
-  finalScore,
   finish,
-  formatDay,
   isTeam,
   reachedKnockouts,
-  stageName,
   tables,
   team,
   thirdPlaceMatch,
-  winner,
-  type Match,
   type TableRow,
 } from "@/lib/worldcup";
 
@@ -41,8 +34,6 @@ export const Route = createFileRoute("/bracket")({
 function BracketPage() {
   const { team: picked } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [hovered, setHovered] = useState<string | null>(null);
-  const active = hovered ?? picked ?? null;
   const pick = (code: string | undefined) =>
     navigate({
       search: { team: code === picked ? undefined : code },
@@ -61,7 +52,8 @@ function BracketPage() {
             One left standing.
           </h1>
           <p className="mt-4 max-w-2xl text-sm text-muted-foreground">
-            Point at a team to light up its road through the bracket. Click to keep it lit.
+            Thirty-two teams at the roots, one at the top. Point at a team to see how far it
+            climbed; click to keep its road lit.
           </p>
         </div>
       </header>
@@ -83,68 +75,28 @@ function BracketPage() {
               </button>
             </>
           ) : (
-            <span className="eyebrow text-ink/60">No team selected</span>
+            <span className="eyebrow text-ink/60">
+              <span className="text-[oklch(0.62_0.14_85)]">Gold</span> is the road of the champions
+            </span>
           )}
         </div>
 
-        <div
-          className="mx-auto mt-6 max-w-[1400px] overflow-x-auto px-6 pb-4"
-          tabIndex={0}
-          role="region"
-          aria-label="Knockout bracket"
-          onMouseLeave={() => setHovered(null)}
-        >
-          <div className="grid min-w-[1180px] grid-cols-5 gap-8">
-            {bracket.map(({ stage, games }, round) => (
-              <div key={stage} className="flex flex-col">
-                <h2
-                  className="eyebrow mb-4 border-b border-ink/15 pb-3 text-cup-red"
-                  style={{ fontFamily: "var(--font-mono)" }}
-                >
-                  {stageName(stage)}
-                </h2>
-                <ol className="flex flex-1 flex-col">
-                  {games.map((m, i) => (
-                    <li key={m.id} className="relative flex flex-1 items-center py-1.5">
-                      {round > 0 && (
-                        <span aria-hidden className="absolute top-1/2 -left-4 h-px w-4 bg-ink/20" />
-                      )}
-                      {round < bracket.length - 1 && (
-                        <span
-                          aria-hidden
-                          className={`absolute -right-4 h-1/2 w-4 border-r border-ink/20 ${
-                            i % 2 === 0 ? "top-1/2 border-t" : "bottom-1/2 border-b"
-                          }`}
-                        />
-                      )}
-                      <Tie
-                        m={m}
-                        active={active}
-                        picked={picked}
-                        onHover={setHovered}
-                        onPick={pick}
-                      />
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ))}
-          </div>
+        <div className="mt-8">
+          <KnockoutTree picked={picked} onPick={pick} />
         </div>
 
-        <div className="mx-auto mt-8 max-w-[1400px] px-6">
-          <div className="max-w-xs">
-            <h2 className="eyebrow mb-3 text-cup-red" style={{ fontFamily: "var(--font-mono)" }}>
-              Third place
-            </h2>
-            <Tie
-              m={thirdPlaceMatch}
-              active={active}
-              picked={picked}
-              onHover={setHovered}
-              onPick={pick}
-            />
-          </div>
+        <div className="mx-auto mt-8 max-w-[1400px] px-6 xl:hidden">
+          <h2 className="eyebrow mb-3 text-cup-red" style={{ fontFamily: "var(--font-mono)" }}>
+            Third place
+          </h2>
+          <Tie
+            m={thirdPlaceMatch}
+            active={picked ?? null}
+            picked={picked}
+            onHover={() => {}}
+            onPick={pick}
+            className="max-w-xs"
+          />
         </div>
       </section>
 
@@ -162,72 +114,6 @@ function BracketPage() {
           </div>
         </div>
       </section>
-    </div>
-  );
-}
-
-function Tie({
-  m,
-  active,
-  picked,
-  onHover,
-  onPick,
-}: {
-  m: Match;
-  active: string | null;
-  picked?: string;
-  onHover: (code: string | null) => void;
-  onPick: (code: string) => void;
-}) {
-  const score = finalScore(m);
-  const won = winner(m);
-  const lit = active !== null && (m.home === active || m.away === active);
-  return (
-    <div
-      className={`w-full border bg-card transition ${
-        lit
-          ? "border-primary shadow-[4px_4px_0_0_var(--color-cup-red)]"
-          : active
-            ? "border-ink/10 opacity-40"
-            : "border-ink/10"
-      }`}
-    >
-      {[m.home, m.away].map((code, side) => (
-        <button
-          key={code}
-          type="button"
-          aria-pressed={picked === code}
-          onMouseEnter={() => onHover(code)}
-          onFocus={() => onHover(code)}
-          onBlur={() => onHover(null)}
-          onClick={() => onPick(code)}
-          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors ${
-            code === active ? "bg-primary text-primary-foreground" : "text-primary"
-          }`}
-        >
-          <Flag code={code} className="w-5" />
-          <span
-            className={`min-w-0 flex-1 truncate font-display text-sm uppercase ${won === code ? "" : "opacity-60"}`}
-          >
-            {team(code).name}
-          </span>
-          {m.pens && <span className="font-mono text-[11px] opacity-70">({m.pens[side]})</span>}
-          <span className={`font-display text-base ${won === code ? "" : "opacity-60"}`}>
-            {score[side]}
-          </span>
-        </button>
-      ))}
-      <Link
-        to="/matches/$matchId"
-        params={{ matchId: m.id }}
-        className="flex justify-between border-t border-ink/10 px-3 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:text-cup-red"
-      >
-        <span>
-          {formatDay(m.date)}
-          {m.et ? ` · ${m.pens ? "pens" : decidedBy(m)}` : ""}
-        </span>
-        <span>Story →</span>
-      </Link>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BracketRouteImport } from './routes/bracket'
 import { Route as ExplorerRouteImport } from './routes/explorer'
+import { Route as FinalsRouteImport } from './routes/finals'
 import { Route as MatchesIndexRouteImport } from './routes/matches.index'
 import { Route as MatchesMatchIdRouteImport } from './routes/matches.$matchId'
 
@@ -30,6 +31,11 @@ const ExplorerRoute = ExplorerRouteImport.update({
   path: '/explorer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinalsRoute = FinalsRouteImport.update({
+  id: '/finals',
+  path: '/finals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MatchesIndexRoute = MatchesIndexRouteImport.update({
   id: '/matches/',
   path: '/matches/',
@@ -45,6 +51,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bracket': typeof BracketRoute
   '/explorer': typeof ExplorerRoute
+  '/finals': typeof FinalsRoute
   '/matches/$matchId': typeof MatchesMatchIdRoute
   '/matches/': typeof MatchesIndexRoute
 }
@@ -52,6 +59,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bracket': typeof BracketRoute
   '/explorer': typeof ExplorerRoute
+  '/finals': typeof FinalsRoute
   '/matches/$matchId': typeof MatchesMatchIdRoute
   '/matches': typeof MatchesIndexRoute
 }
@@ -60,19 +68,33 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/bracket': typeof BracketRoute
   '/explorer': typeof ExplorerRoute
+  '/finals': typeof FinalsRoute
   '/matches/$matchId': typeof MatchesMatchIdRoute
   '/matches/': typeof MatchesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/bracket' | '/explorer' | '/matches/$matchId' | '/matches/'
+  fullPaths:
+    | '/'
+    | '/bracket'
+    | '/explorer'
+    | '/finals'
+    | '/matches/$matchId'
+    | '/matches/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/bracket' | '/explorer' | '/matches/$matchId' | '/matches'
+  to:
+    | '/'
+    | '/bracket'
+    | '/explorer'
+    | '/finals'
+    | '/matches/$matchId'
+    | '/matches'
   id:
     | '__root__'
     | '/'
     | '/bracket'
     | '/explorer'
+    | '/finals'
     | '/matches/$matchId'
     | '/matches/'
   fileRoutesById: FileRoutesById
@@ -81,6 +103,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BracketRoute: typeof BracketRoute
   ExplorerRoute: typeof ExplorerRoute
+  FinalsRoute: typeof FinalsRoute
   MatchesMatchIdRoute: typeof MatchesMatchIdRoute
   MatchesIndexRoute: typeof MatchesIndexRoute
 }
@@ -108,6 +131,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExplorerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finals': {
+      id: '/finals'
+      path: '/finals'
+      fullPath: '/finals'
+      preLoaderRoute: typeof FinalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/matches/': {
       id: '/matches/'
       path: '/matches'
@@ -129,6 +159,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BracketRoute: BracketRoute,
   ExplorerRoute: ExplorerRoute,
+  FinalsRoute: FinalsRoute,
   MatchesMatchIdRoute: MatchesMatchIdRoute,
   MatchesIndexRoute: MatchesIndexRoute,
 }

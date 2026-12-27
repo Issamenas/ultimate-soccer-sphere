@@ -1,6 +1,10 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Flag } from "@/components/flag";
+import { MatchClock } from "@/components/match-clock";
+import { Pitch } from "@/components/pitch";
+import { TeamSheet } from "@/components/team-sheet";
+import { changes, loadLineups, type Lineup } from "@/lib/lineups";
 import { useReplay, type Replay } from "@/lib/use-replay";
 import {
   decidedBy,
@@ -20,12 +24,14 @@ import {
 } from "@/lib/worldcup";
 
 export const Route = createFileRoute("/matches/$matchId")({
-  loader: ({ params }) => {
+  loader: async ({ params }) => {
     const match = findMatch(params.matchId);
     if (!match) throw notFound();
-    return match;
+    const lineups = await loadLineups(match);
+    return { match, lineups, events: changes(lineups) };
   },
-  head: ({ loaderData: m }) => {
+  head: ({ loaderData }) => {
+    const m = loaderData?.match;
     if (!m) return { meta: [{ title: "Match not found — Sports Heaven" }] };
     const [home, away] = finalScore(m);
     const title = `${team(m.home).name} ${home}–${away} ${team(m.away).name}`;
@@ -45,12 +51,20 @@ export const Route = createFileRoute("/matches/$matchId")({
 
 // Keyed by match, so moving to the next one starts a fresh replay.
 function MatchRoute() {
-  const m = Route.useLoaderData();
-  return <MatchPage key={m.id} m={m} />;
+  const data = Route.useLoaderData();
+  return <MatchPage key={data.match.id} {...data} />;
 }
 
-function MatchPage({ m }: { m: Match }) {
-  const replay = useReplay(m);
+function MatchPage({
+  match: m,
+  lineups,
+  events,
+}: {
+  match: Match;
+  lineups: [Lineup, Lineup];
+  events: string[];
+}) {
+  const replay = useReplay(m, events);
   return (
     <div>
       <Hero m={m} replay={replay} />
@@ -58,6 +72,7 @@ function MatchPage({ m }: { m: Match }) {
         <Timeline m={m} replay={replay} />
         <Sidebar m={m} />
       </div>
+      <Lineups m={m} lineups={lineups} replay={replay} />
       <Neighbours m={m} />
     </div>
   );
@@ -104,7 +119,9 @@ function Hero({ m, replay }: { m: Match; replay: Replay }) {
           </div>
           <TeamHero code={m.away} side="away" />
         </div>
-        <Player m={m} replay={replay} />
+        <div className="mt-10 border-t border-ink/15 pt-6">
+          <MatchClock replay={replay} goals={m.goals} />
+        </div>
       </div>
     </section>
   );
@@ -128,44 +145,6 @@ function TeamHero({ code, side }: { code: string; side: "home" | "away" }) {
         </div>
       </div>
     </Link>
-  );
-}
-
-function Player({ m, replay }: { m: Match; replay: Replay }) {
-  const { position, last, minutes, goalAt } = replay;
-  return (
-    <div className="mt-10 grid grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-4 border-t border-ink/15 pt-6">
-      <button
-        type="button"
-        onClick={replay.toggle}
-        className="bg-primary px-5 py-3 text-xs font-bold uppercase tracking-widest text-primary-foreground transition-transform hover:scale-[1.02]"
-      >
-        {replay.playing ? "Pause" : replay.finished ? "Replay" : "Play"}
-      </button>
-      <div className="relative">
-        <input
-          type="range"
-          min={0}
-          max={last}
-          value={position}
-          onChange={(e) => replay.seek(Number(e.target.value))}
-          aria-label="Match clock"
-          aria-valuetext={`Minute ${minutes[position]}, ${replay.score[0]} to ${replay.score[1]}`}
-          className="match-clock block w-full"
-        />
-        {/* 9px is half the slider thumb: marks line up with where the thumb can go. */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-[9px] top-full h-3">
-          {goalAt.map((at, i) => (
-            <span
-              key={i}
-              className={`absolute top-0 h-3 w-1 -translate-x-1/2 ${m.goals[i].side === 0 ? "bg-cup-green" : "bg-cup-red"}`}
-              style={{ left: `${(at / last) * 100}%` }}
-            />
-          ))}
-        </div>
-      </div>
-      <span className="text-right font-mono text-sm text-primary">{minutes[position]}'</span>
-    </div>
   );
 }
 
@@ -331,6 +310,47 @@ function GoalBeat({
         <span className={goal.side === 1 ? "" : "text-ink/40"}>{score[1]}</span>
       </span>
     </button>
+  );
+}
+
+function Lineups({ m, lineups, replay }: { m: Match; lineups: [Lineup, Lineup]; replay: Replay }) {
+  // At full time show the elevens that started; during a replay, who is on right now.
+  const minute = replay.finished ? undefined : replay.minute;
+  const names = [team(m.home).name, team(m.away).name];
+  return (
+    <section id="lineups" className="mb-16 scroll-mt-28 border-y border-ink/10 bg-secondary py-16">
+      <div className="mx-auto max-w-[1400px] px-6">
+        <div className="eyebrow text-cup-red">Line-ups</div>
+        <h2 className="mt-3 display-lg text-primary">Who was on the pitch.</h2>
+        <p className="mt-3 max-w-xl text-sm text-muted-foreground">
+          The two elevens that started, in the colours they wore. Play the match and players leave
+          the pitch as they were taken off or sent off.
+        </p>
+        <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <Pitch
+            sides={lineups.map((lineup, i) => ({ name: names[i], lineup }))}
+            goals={replay.goals}
+            minute={minute}
+          />
+          <div className="grid gap-6 lg:sticky lg:top-24">
+            <div className="border border-ink/10 bg-background p-5 pb-7">
+              <MatchClock replay={replay} goals={m.goals} />
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              {lineups.map((lineup, i) => (
+                <TeamSheet
+                  key={i}
+                  name={names[i]}
+                  lineup={lineup}
+                  goals={replay.goals.filter((g) => g.side === i && !g.own)}
+                  minute={minute}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 

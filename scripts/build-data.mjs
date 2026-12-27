@@ -1,4 +1,4 @@
-// Turns the raw files in data/source into the two JSON files the app imports.
+// Turns the raw files in data/source into the JSON files the app imports.
 // Run it with `npm run data`. It refuses to write anything if a check fails.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -20,12 +20,16 @@ const finalTables = read("final-tables.json");
 const nations = read("nations.json");
 const corrections = read("corrections.json");
 const awards = read("awards.json");
+const rawLineups = read("lineups.json");
+const rawFinals = read("finals.json");
 
-const slugify = (text) =>
+const plain = (text) =>
   text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+    .toLowerCase();
+const slugify = (text) =>
+  plain(text)
     .replace(/&/g, "and")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
@@ -64,18 +68,29 @@ const teams = rawTeams.map((t) => ({
 }));
 const codeOf = new Map(teams.map((t) => [t.name, t.code]));
 
+const teamName = (code) => teams.find((t) => t.code === code).name;
+const usedPlayers = new Set();
 const squads = Object.fromEntries(
   rawSquads
     .toSorted((a, b) => a.fifa_code.localeCompare(b.fifa_code))
     .map((s) => [
       s.fifa_code,
-      s.players.map((p) => ({
-        n: p.number,
-        pos: p.pos,
-        name: p.name,
-        club: p.club.name,
-        born: p.date_of_birth,
-      })),
+      s.players.map((p) => {
+        const fix = corrections.squads.find(
+          (c) => c.team === s.fifa_code && c.number === p.number && c.from === p.name,
+        );
+        if (fix) usedPlayers.add(fix);
+        const player = {
+          n: p.number,
+          pos: p.pos,
+          name: p.name,
+          club: p.club.name,
+          born: p.date_of_birth,
+          ...fix?.to,
+        };
+        const short = rawLineups.shortNames[teamName(s.fifa_code)]?.[p.number];
+        return short && short !== player.name ? { ...player, short } : player;
+      }),
     ]),
 );
 const inSquad = (code, name) => squads[code]?.some((p) => p.name === name);
@@ -197,6 +212,136 @@ const matches = rawMatches.map((raw) => {
 });
 matches.sort((a, b) => a.utc.localeCompare(b.utc) || a.id.localeCompare(b.id));
 
+// --------------------------------------------------------------- line-ups
+
+const at = (minute) => {
+  const [base, added] = clock(minute);
+  return base + added / 100;
+};
+
+/** Checks shared by the 2026 line-ups and those of the old finals. */
+function checkSide(side, label) {
+  const everyone = [...side.xi, ...side.subs];
+  check(side.manager, `${label}: no manager`);
+  check(/^#[0-9a-f]{6}$/.test(side.kit?.shirt), `${label}: no shirt colour`);
+  check(/^#[0-9a-f]{6}$/.test(side.kit?.trim), `${label}: no second shirt colour`);
+  check(side.xi.length === 11, `${label}: ${side.xi.length} starters`);
+  check(side.xi.filter((p) => p.captain).length === 1, `${label}: needs one captain`);
+  check(side.xi.filter((p) => p.pos === "GK").length === 1, `${label}: needs one goalkeeper`);
+  check(
+    new Set(everyone.map((p) => p.n ?? p.name)).size === everyone.length,
+    `${label}: someone is listed twice`,
+  );
+  check(
+    side.subs.every((p) => p.on),
+    `${label}: a substitute has no minute`,
+  );
+  const minutes = (key) => everyone.flatMap((p) => p[key] ?? []).sort();
+  check(same(minutes("on"), minutes("off")), `${label}: substitutions do not pair up`);
+}
+
+/** The scorer has to have been on the pitch at that minute. */
+function checkScorers(goals, sides, label) {
+  for (const g of goals) {
+    const side = sides[g.own ? 1 - g.side : g.side];
+    const p = [...side.xi, ...side.subs].find((p) => p.name === g.player);
+    check(p, `${label}: ${g.player} scored without playing`);
+    if (!p) continue;
+    const minute = at(g.minute);
+    check(
+      minute >= at(p.on ?? 0) && minute <= at(p.off ?? p.red ?? 200),
+      `${label}: ${g.player} was not on the pitch at ${g.minute}'`,
+    );
+  }
+}
+
+const lineups = {};
+for (const raw of rawMatches) {
+  const key = `${raw.team1}|${raw.team2}`;
+  const m = matches.find(
+    (m) => m.home === codeOf.get(raw.team1) && m.away === codeOf.get(raw.team2),
+  );
+  const sides = rawLineups.matches[key]?.map((side, i) => {
+    const code = [m.home, m.away][i];
+    const named = (p) => {
+      const known = squads[code].find((x) => x.n === p.n);
+      const words = plain(known?.name ?? "").split(/[ -]/);
+      check(
+        plain(p.name)
+          .split(/[ -]/)
+          .some((w) => words.includes(w)),
+        `${key}: ${code} ${p.n} is ${known?.name} in the squad, ${p.name} in the line-up`,
+      );
+      return { ...p, name: known?.name };
+    };
+    return { ...side, xi: side.xi.map(named), subs: side.subs.map(named) };
+  });
+  check(sides, `${key}: no line-ups`);
+  if (!sides) continue;
+  sides.forEach((side, i) => checkSide(side, `${key} (${[m.home, m.away][i]})`));
+  checkScorers(m.goals, sides, key);
+  // Names are in squads.json already.
+  const nameless = ({ name: _, ...p }) => p;
+  lineups[m.id] = sides.map((s) => ({
+    ...s,
+    xi: s.xi.map(nameless),
+    subs: s.subs.map(nameless),
+  }));
+}
+
+// ---------------------------------------------------- finals, 1930 to 2026
+
+const { nations: historic, editions: finals } = rawFinals;
+const nationOf = Object.fromEntries([
+  ...teams.map((t) => [t.code, { name: t.name, flag: t.flag }]),
+  ...Object.entries(historic),
+]);
+for (const f of finals) {
+  const label = `Final ${f.year}`;
+  const last = f.extraTime ? 120 : 90;
+  check(nationOf[f.home] && nationOf[f.away], `${label}: unknown nation`);
+  check(f.date.startsWith(`${f.year}-`) && f.attendance > 0, `${label}: date or attendance`);
+  check(
+    same(
+      count(f.goals, () => true),
+      f.score,
+    ),
+    `${label}: goals do not add up to the score`,
+  );
+  check(same(f.goals, f.goals.toSorted(byClock)), `${label}: goals are out of order`);
+  check(
+    f.goals.every((g) => clock(g.minute)[0] <= last),
+    `${label}: goal after the whistle`,
+  );
+  const [h, a] = count(f.goals, (g) => clock(g.minute)[0] <= 90);
+  check(Boolean(f.extraTime) === (h === a), `${label}: extra time does not fit the score`);
+  check(Boolean(f.pens) === (f.score[0] === f.score[1]), `${label}: shoot-out does not fit`);
+  if (f.pens) {
+    check(
+      same(
+        count(f.shootout, (k) => k.scored),
+        f.pens,
+      ),
+      `${label}: kicks do not add up`,
+    );
+    checkScorers(
+      f.shootout.map((k) => ({ side: k.side, player: k.player, minute: "120+9" })),
+      f.lineups,
+      label,
+    );
+  }
+  f.lineups.forEach((side, i) => checkSide(side, `${label} (${[f.home, f.away][i]})`));
+  checkScorers(f.goals, f.lineups, label);
+}
+const years = finals.map((f) => f.year);
+check(
+  same(
+    years,
+    Array.from({ length: 25 }, (_, i) => 1930 + i * 4).filter((y) => y !== 1942 && y !== 1946),
+  ),
+  "an edition is missing",
+);
+
 // Group games carry the calendar day in the source, so work out rounds 1-3 per team.
 const played = new Map();
 for (const m of matches.filter((m) => m.stage === "GROUP")) {
@@ -269,6 +414,24 @@ ROUNDS.forEach((stage, i) => {
   }
 });
 
+// The 2026 final is in both files.
+{
+  const m = matches.find((m) => m.stage === "FINAL");
+  const f = finals.at(-1);
+  check(
+    same(
+      [m.home, m.away, result(m), m.goals, m.attendance],
+      [f.home, f.away, f.score, f.goals, f.attendance],
+    ),
+    "the two versions of the 2026 final differ",
+  );
+}
+const champions = finals.map((f) => {
+  const [h, a] = f.pens ?? f.score;
+  const code = h > a ? f.home : f.away;
+  return { year: f.year, ...nationOf[code] };
+});
+
 const goalCount = matches.reduce((n, m) => n + m.goals.length, 0);
 const crowd = matches.reduce((n, m) => n + m.attendance, 0);
 check(matches.length === 104, `${matches.length} matches`);
@@ -285,6 +448,7 @@ check(
   "an award winner is not in the squad",
 );
 check(usedMinutes.size === corrections.minutes.length, "a minute correction no longer applies");
+check(usedPlayers.size === corrections.squads.length, "a squad correction no longer applies");
 check(
   usedNames.size === Object.keys(corrections.names).length,
   "a name correction no longer applies",
@@ -297,8 +461,10 @@ if (problems.length) {
 
 const write = (name, data) =>
   writeFileSync(new URL(`src/data/${name}`, root), `${JSON.stringify(data)}\n`);
-write("tournament.json", { teams, venues, matches, tables, awards });
+write("tournament.json", { teams, venues, matches, tables, awards, champions });
 write("squads.json", squads);
+write("lineups.json", lineups);
+write("finals.json", { nations: nationOf, editions: finals });
 console.log(
-  `${matches.length} matches, ${goalCount} goals, ${crowd} spectators: all checks passed.`,
+  `${matches.length} matches, ${goalCount} goals, ${crowd} spectators, ${finals.length} finals: all checks passed.`,
 );

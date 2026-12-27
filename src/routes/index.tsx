@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Flag } from "@/components/flag";
+import { Flag, FlagImage } from "@/components/flag";
 import { MatchCard } from "@/components/match-card";
 import { SectionHeader } from "@/components/section-header";
 import {
   awards,
   bracket,
   champion,
+  champions,
   finalMatch,
   finalScore,
   finish,
@@ -79,6 +80,7 @@ function Home() {
           ))}
         </div>
       </section>
+      <HistorySection />
       <CTASection />
     </div>
   );
@@ -313,6 +315,54 @@ function AwardsSection() {
   );
 }
 
+function HistorySection() {
+  return (
+    <section className="border-y border-ink/10 bg-primary py-16 text-primary-foreground">
+      <div className="mx-auto max-w-[1400px] px-6">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end sm:gap-6">
+          <div>
+            <div className="eyebrow text-cup-gold">1930 to 2026</div>
+            <h2 className="mt-3 display-xl">Every final.</h2>
+            <p className="mt-2 max-w-2xl text-sm text-primary-foreground/70">
+              From Montevideo to New Jersey: replay the goals, both line-ups and the shoot-outs of
+              any edition.
+            </p>
+          </div>
+          <Link
+            to="/finals"
+            className="eyebrow shrink-0 text-cup-gold hover:text-primary-foreground"
+          >
+            Open the history →
+          </Link>
+        </div>
+        <ol className="mt-8 grid grid-cols-4 gap-px bg-primary-foreground/15 sm:grid-cols-6 lg:grid-cols-12">
+          {champions.map(({ year, name, flag }) => (
+            <li key={year}>
+              <Link
+                to="/finals"
+                search={{ year }}
+                title={`${year}: ${name}`}
+                className="group flex h-full flex-col items-center gap-3 bg-primary py-4 transition-colors hover:bg-primary-foreground hover:text-primary"
+              >
+                <FlagImage flag={flag} name={name} label className="w-10" />
+                <span className="font-display text-lg">{year}</span>
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link
+              to="/finals"
+              className="grid h-full place-items-center bg-cup-gold py-4 font-display text-lg text-primary transition-colors hover:bg-primary-foreground"
+            >
+              All →
+            </Link>
+          </li>
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 function CTASection() {
   return (
     <section className="mx-auto max-w-[1400px] px-6 py-24">
@@ -344,7 +394,7 @@ function CTASection() {
           <div className="eyebrow text-cup-gold">Groups to final</div>
           <h3 className="mt-3 display-lg">The Bracket</h3>
           <p className="mt-3 text-sm text-primary-foreground/70">
-            Twelve tables, 31 knockout ties and the road each team took through them.
+            Twelve tables and a tree of 31 knockout ties, from the round of 32 up to the champions.
           </p>
           <Link
             to="/bracket"

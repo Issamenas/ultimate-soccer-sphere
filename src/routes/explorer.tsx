@@ -1,7 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Flag } from "@/components/flag";
+import { Pitch } from "@/components/pitch";
+import { TeamSheet } from "@/components/team-sheet";
 import WorldGlobe, { type Layer } from "@/components/world-globe";
+import { loadLineups, type Lineup } from "@/lib/lineups";
 import {
   finalScore,
   finish,
@@ -177,10 +180,10 @@ function Prompt({ title, text }: { title: string; text: string }) {
   );
 }
 
-const TABS = ["Matches", "Scorers", "Squad"] as const;
+const TABS = ["Line-up", "Matches", "Scorers", "Squad"] as const;
 
 function NationCard({ code }: { code: string }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Matches");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Line-up");
   const t = team(code);
   const games = matchesOf(code);
   const goals = scorers.filter((s) => s.team === code);
@@ -218,7 +221,7 @@ function NationCard({ code }: { code: string }) {
         ))}
       </dl>
 
-      <div className="mt-6 flex gap-6 border-b border-ink/15">
+      <div className="mt-6 flex justify-between gap-3 border-b border-ink/15 [&_.eyebrow]:tracking-[0.12em]">
         {TABS.map((name) => (
           <button
             key={name}
@@ -236,6 +239,7 @@ function NationCard({ code }: { code: string }) {
         ))}
       </div>
 
+      {tab === "Line-up" && <LineupTab code={code} games={games} />}
       {tab === "Matches" && (
         <ul className="divide-y divide-ink/10">
           {games.map((m) => (
@@ -275,6 +279,81 @@ function NationCard({ code }: { code: string }) {
       >
         {games.length > 3 ? "Road through the bracket →" : "Group table →"}
       </Link>
+    </div>
+  );
+}
+
+/** The eleven of any match the team played. Opens on the last one. */
+function LineupTab({ code, games }: { code: string; games: Match[] }) {
+  const [id, setId] = useState(games[games.length - 1].id);
+  const [lineup, setLineup] = useState<Lineup | null>(null);
+  const [failed, setFailed] = useState(false);
+  const m = games.find((g) => g.id === id)!;
+  const side = m.home === code ? 0 : 1;
+
+  useEffect(() => {
+    let stale = false;
+    loadLineups(m).then(
+      (sides) => !stale && setLineup(sides[side]),
+      () => !stale && setFailed(true),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [m, side]);
+
+  return (
+    <div className="mt-4">
+      <div className="flex flex-wrap gap-2">
+        {games.map((g) => {
+          const rival = team(g.home === code ? g.away : g.home);
+          return (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={g.id === id}
+              aria-label={`Against ${rival.name}, ${stageName(g.stage)}`}
+              title={`${rival.name}, ${stageName(g.stage)}`}
+              onClick={() => setId(g.id)}
+              className={`flex items-center gap-2 border px-2 py-1.5 font-mono text-[11px] transition ${
+                g.id === id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-ink/15 text-primary hover:border-primary"
+              }`}
+            >
+              <Flag code={rival.code} className="w-5" />
+              {rival.code}
+            </button>
+          );
+        })}
+      </div>
+      {lineup ? (
+        <div className="mt-4 space-y-4">
+          <Pitch
+            sides={[{ name: team(code).name, lineup }]}
+            goals={m.goals.map((g) => ({ ...g, side: g.side === side ? 0 : 1 }))}
+          />
+          <TeamSheet
+            name={`${stageName(m.stage)}, ${formatDay(m.date)}`}
+            lineup={lineup}
+            goals={m.goals.filter((g) => g.side === side && !g.own)}
+          />
+          <Link
+            to="/matches/$matchId"
+            params={{ matchId: m.id }}
+            hash="lineups"
+            className="eyebrow inline-block text-primary hover:text-cup-red"
+          >
+            Both teams →
+          </Link>
+        </div>
+      ) : (
+        <p className="grid aspect-[10/9] place-items-center bg-primary px-6 text-center text-sm text-primary-foreground/70 mt-4">
+          {failed
+            ? "The line-up did not load. Check your connection and reload the page."
+            : "Loading the line-up…"}
+        </p>
+      )}
     </div>
   );
 }

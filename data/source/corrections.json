@@ -8,6 +8,18 @@
     { "match": "England|Argentina", "scorer": "Lautaro Martínez", "from": "92", "to": "90+2" }
   ],
   "halfTime": [{ "match": "Mexico|Ecuador", "from": [1, 0], "to": [2, 0] }],
+  "squads": [
+    { "team": "BIH", "number": 24, "from": "Nidal Čelik", "to": { "name": "Arjan Malić", "born": "2005-08-28" } },
+    { "team": "ENG", "number": 12, "from": "Tino Livramento", "to": { "name": "Trevoh Chalobah", "club": "Chelsea FC", "born": "1999-07-05" } },
+    { "team": "HAI", "number": 14, "from": "Leverton Pierre", "to": { "pos": "DF", "name": "Garven Metusala", "born": "1999-12-31" } },
+    { "team": "JPN", "number": 6, "from": "Wataru Endo", "to": { "pos": "FW", "name": "Shūto Machino", "born": "1999-09-30" } },
+    { "team": "MAR", "number": 5, "from": "Nayef Aguerd", "to": { "name": "Marwane Saâdane", "born": "1992-01-17" } },
+    { "team": "MAR", "number": 17, "from": "Abde Ezzalzouli", "to": { "name": "Amine Sbaï", "born": "2000-11-05" } },
+    { "team": "NZL", "number": 7, "from": "Matthew Garbett", "to": { "pos": "FW", "name": "Logan Rogerson", "club": "Auckland FC", "born": "1998-05-28" } },
+    { "team": "UZB", "number": 10, "from": "Jaloliddin Masharipov", "to": { "name": "Ruslanbek Jiyanov", "club": "Navbahor Namangan", "born": "2001-06-05" } },
+    { "team": "ARG", "number": 2, "from": "Marcos Nicolás Senesi Baron", "to": { "pos": "DF", "name": "Marcos Senesi" } },
+    { "team": "NOR", "number": 26, "from": "Julian Ryerson", "to": { "pos": "DF" } }
+  ],
   "names": {
     "Hwang In-Beom": "Hwang In-beom",
     "Oh Hyeon-Gyu": "Oh Hyeon-gyu",
